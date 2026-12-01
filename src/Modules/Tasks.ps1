@@ -7,7 +7,11 @@ $script:State = $null
 function Save-Settings { Save-JsonSafe 'settings.json' $script:State.Settings }
 
 function Save-Tasks {
+    # Today's to-dos live in the same file (field 'today'); first drop the linked items whose task / to-do is gone or completed
+    $today = Get-Prop $script:State 'Today' $null
+    if ($null -ne $today) { [void](Sync-TodayItems) }
     $obj = [pscustomobject]@{ version = 1; tasks = $script:State.Tasks }
+    if ($null -ne $today) { $obj | Add-Member -NotePropertyName today -NotePropertyValue $today }
     Save-JsonSafe 'tasks.json' $obj
 }
 
@@ -173,16 +177,20 @@ function Initialize-AppState {
 
     $script:State = [pscustomobject]@{
         Settings = $settings; Tasks = $tasks; History = $hist
+        Today = (ConvertTo-TodayState (Get-Prop $rt.Data 'today' $null))
         Warnings = $warnings; LastScoreDay = (Get-Date).Date
     }
     Update-AllScores -State $script:State
+    # linked items whose task is gone/completed are dropped, and a new day since the last run archives yesterday's items
+    $todayChanged = Sync-TodayItems
+    if (Invoke-TodayRoll) { $todayChanged = $false }   # the roll already saved
     # on first launch (or after a restore) creates the missing files
     # saves missing files and preferences schema migrations
     if ($rs.Source -ne 'main' -or $null -eq (Get-Prop $rs.Data 'language') -or
         $null -eq (Get-Prop $rs.Data 'openOnStartup') -or $null -eq (Get-Prop $rs.Data 'hideOnClose') -or
         (Get-BoundedNumber (Get-Prop $rs.Data 'preferencesVersion' 1) 1 1 2) -lt 2 -or
         $settings.referents.Count -ne $beforeReferentCount -or $settings.projects.Count -ne $beforeProjectCount -or $settings.clients.Count -ne $beforeClientCount) { Save-Settings }
-    if ($rt.Source -ne 'main' -or $tasks.Count -ne @(Get-Prop $rt.Data 'tasks' @()).Count) { Save-Tasks }
+    if ($rt.Source -ne 'main' -or $tasks.Count -ne @(Get-Prop $rt.Data 'tasks' @()).Count -or $todayChanged) { Save-Tasks }
     if ($rh.Source -ne 'main') { Save-History }
     return $script:State
 }
@@ -502,6 +510,262 @@ function Copy-AppTasks {
     $copies = New-Object 'System.Collections.Generic.List[psobject]'
     foreach ($id in $uniqueIds) { $copies.Add((Copy-AppTask $id)) }
     return $copies.ToArray()
+}
+
+# ------------------------------------------------------------------ Today's to-dos
+# State.Today = { rollDate, items }, stored in tasks.json next to the tasks (so backups, snapshots and exports include it).
+# An item is either standalone ({ text, done }) or LINKED to a task to-do ({ taskId, todoId }): a linked item stores no text and
+# no done flag, both are read from the task's to-do, so the two views can never disagree.
+# archived = false: shown in "Today"; archived = true: shown in "Archived". At every new day (Invoke-TodayRoll) completed items
+# disappear and the others are archived.
+
+function Get-TodayKey { return (Format-IsoDate (Get-Date)) }
+
+function ConvertTo-SafeBool {
+    param($Value)
+    if ($Value -is [bool]) { return $Value }
+    $b = $false; [void][bool]::TryParse([string]$Value, [ref]$b); return $b
+}
+
+function ConvertTo-TodayState {
+    # Normalizes the raw 'today' block of tasks.json (null for files written before this feature). Never returns $null.
+    param($Raw)
+    $items = New-Object 'System.Collections.Generic.List[psobject]'
+    $seenIds = @{}; $seenLinks = @{}
+    foreach ($x in @(Get-Prop $Raw 'items' @())) {
+        if ($null -eq $x -or $x -isnot [System.Management.Automation.PSCustomObject]) { continue }
+        $taskId = [string](Get-Prop $x 'taskId' ''); $todoId = [string](Get-Prop $x 'todoId' '')
+        $linked = ($taskId -ne '' -and $todoId -ne '')
+        $text = ([string](Get-Prop $x 'text' '')).Trim()
+        if ($linked) {
+            $text = ''
+            $key = "$taskId|$todoId"
+            if ($seenLinks.ContainsKey($key)) { continue }
+            $seenLinks[$key] = $true
+        } else {
+            if ($text -eq '') { continue }
+            if ($text.Length -gt $script:TodoMaxLength) { $text = $text.Substring(0, $script:TodoMaxLength) }
+            $taskId = ''; $todoId = ''
+        }
+        $id = [string](Get-Prop $x 'id' ''); if ($id -eq '' -or $seenIds.ContainsKey($id)) { $id = New-Id }
+        $seenIds[$id] = $true
+        $items.Add([pscustomobject]@{
+            id = $id; text = $text; taskId = $taskId; todoId = $todoId
+            done = (-not $linked -and (ConvertTo-SafeBool (Get-Prop $x 'done' $false)))
+            archived = (ConvertTo-SafeBool (Get-Prop $x 'archived' $false))
+            addedAt = Format-IsoDateTime (Get-Prop $x 'addedAt' $null)
+            archivedAt = Format-IsoDateTime (Get-Prop $x 'archivedAt' $null)
+        })
+    }
+    $rollDate = Format-IsoDate (Get-Prop $Raw 'rollDate' $null)
+    if (-not $rollDate) { $rollDate = Get-TodayKey }
+    return [pscustomobject]@{ rollDate = $rollDate; items = $items }
+}
+
+function Resolve-TodayItem {
+    # Current text / done flag of an item. Returns $null for a linked item whose task or to-do no longer exists.
+    param($Item)
+    if ($Item.taskId) {
+        $t = Get-TaskById $Item.taskId
+        if ($null -eq $t) { return $null }
+        $todo = @(Get-Prop $t 'todos' $null) | Where-Object { $_ -and $_.id -eq $Item.todoId } | Select-Object -First 1
+        if ($null -eq $todo) { return $null }
+        return [pscustomobject]@{ Item = $Item; Text = [string]$todo.text; Done = [bool]$todo.done; Task = $t; TaskClosed = (Test-StatusClosed $t.statusId $script:State.Settings.statuses); Linked = $true }
+    }
+    return [pscustomobject]@{ Item = $Item; Text = [string]$Item.text; Done = [bool]$Item.done; Task = $null; TaskClosed = $false; Linked = $false }
+}
+
+function Sync-TodayItems {
+    # Keeps the linked items consistent with the tasks: they disappear (from Today AND Archived) when their task is completed or
+    # deleted or their to-do was removed, and an archived item whose to-do got completed (from the task) is dropped from Archived.
+    # Returns $true if something was removed. Called by Save-Tasks, so every task change is covered.
+    $today = Get-Prop $script:State 'Today' $null
+    if ($null -eq $today) { return $false }
+    $drop = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($i in $today.items) {
+        if (-not $i.taskId) { continue }
+        $r = Resolve-TodayItem $i
+        if ($null -eq $r -or $r.TaskClosed -or ($i.archived -and $r.Done)) { $drop.Add($i) }
+    }
+    foreach ($i in $drop) { [void]$today.items.Remove($i) }
+    return ($drop.Count -gt 0)
+}
+
+function Invoke-TodayRoll {
+    # New day: completed items are deleted, the others move to Archived. Returns $true if a roll happened.
+    $today = Get-Prop $script:State 'Today' $null
+    if ($null -eq $today) { return $false }
+    $key = Get-TodayKey
+    if ([string]$today.rollDate -ge $key) { return $false }
+    [void](Sync-TodayItems)
+    $now = Format-IsoDateTime (Get-Date)
+    $drop = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($i in $today.items) {
+        if ($i.archived) { continue }
+        $r = Resolve-TodayItem $i
+        if ($null -eq $r -or $r.Done) { $drop.Add($i) } else { $i.archived = $true; $i.archivedAt = $now }
+    }
+    foreach ($i in $drop) { [void]$today.items.Remove($i) }
+    $today.rollDate = $key
+    Save-Tasks
+    return $true
+}
+
+function Get-TodayItems {
+    # Resolved items of one list ('today' or 'archived'), in insertion order; items that can no longer be resolved are skipped
+    param([ValidateSet('today', 'archived')][string]$List = 'today')
+    $wantArchived = ($List -eq 'archived')
+    $out = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($i in $script:State.Today.items) {
+        if ([bool]$i.archived -ne $wantArchived) { continue }
+        $r = Resolve-TodayItem $i
+        if ($null -ne $r) { $out.Add($r) }
+    }
+    return $out.ToArray()   # callers wrap the call in @() (a leading comma here would nest an empty result)
+}
+
+function Add-TodayItem {
+    param([string]$Text)
+    $text = ([string]$Text).Trim()
+    if ($text -eq '') { throw (T 'Type the to-do first.') }
+    if ($text.Length -gt $script:TodoMaxLength) { throw (T 'A to-do cannot exceed {0} characters.' $script:TodoMaxLength) }
+    $item = [pscustomobject]@{ id = New-Id; text = $text; taskId = ''; todoId = ''; done = $false; archived = $false; addedAt = (Format-IsoDateTime (Get-Date)); archivedAt = $null }
+    $script:State.Today.items.Add($item)
+    Save-Tasks
+    return $item
+}
+
+function Get-EligibleTodos {
+    # To-dos that can be added to Today from the tasks: not completed, in a task that is not completed, and not already in Today
+    $inToday = @{}
+    foreach ($i in $script:State.Today.items) { if ($i.taskId -and -not $i.archived) { $inToday["$($i.taskId)|$($i.todoId)"] = $true } }
+    $out = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($t in @($script:State.Tasks | Sort-Object code)) {
+        if (Test-StatusClosed $t.statusId $script:State.Settings.statuses) { continue }
+        foreach ($todo in @(Get-Prop $t 'todos' $null)) {
+            if ($null -eq $todo -or $todo.done -or $inToday.ContainsKey("$($t.id)|$($todo.id)")) { continue }
+            $out.Add([pscustomobject]@{ Task = $t; Todo = $todo })
+        }
+    }
+    return $out.ToArray()   # callers wrap the call in @()
+}
+
+function Add-TodayLinkedItems {
+    # Links task to-dos to Today (no copy: the to-do stays in its task). $Pairs: objects with taskId and todoId.
+    # A to-do that is sitting in Archived is brought back to Today. Returns how many were added or restored.
+    param([Parameter(Mandatory)]$Pairs)
+    $now = Format-IsoDateTime (Get-Date)
+    $count = 0
+    foreach ($p in @($Pairs)) {
+        $t = Get-TaskById ([string]$p.taskId)
+        if ($null -eq $t) { throw (T 'Task not found.') }
+        if (Test-StatusClosed $t.statusId $script:State.Settings.statuses) { throw (T 'The to-dos of a completed task cannot be added to Today.') }
+        $todo = @(Get-Prop $t 'todos' $null) | Where-Object { $_ -and $_.id -eq [string]$p.todoId } | Select-Object -First 1
+        if ($null -eq $todo) { throw (T 'To-do not found.') }
+        if ($todo.done) { throw (T 'A completed to-do cannot be added to Today.') }
+        $existing = $script:State.Today.items | Where-Object { $_.taskId -eq $t.id -and $_.todoId -eq $todo.id } | Select-Object -First 1
+        if ($existing) {
+            if (-not $existing.archived) { continue }
+            $existing.archived = $false; $existing.archivedAt = $null; $existing.addedAt = $now
+        } else {
+            $script:State.Today.items.Add([pscustomobject]@{ id = New-Id; text = ''; taskId = $t.id; todoId = $todo.id; done = $false; archived = $false; addedAt = $now; archivedAt = $null })
+        }
+        $count++
+    }
+    if ($count -gt 0) { Save-Tasks }
+    return $count
+}
+
+function Set-TodayItemDone {
+    # Checks / unchecks an item of Today. For a linked item the to-do of the task is changed (and logged in the task history).
+    param([string]$Id, [bool]$Done)
+    $item = $script:State.Today.items | Where-Object { $_.id -eq $Id } | Select-Object -First 1
+    if ($null -eq $item) { throw (T 'To-do not found.') }
+    if (-not $item.taskId) { $item.done = $Done; Save-Tasks; return }
+    $r = Resolve-TodayItem $item
+    if ($null -eq $r) { throw (T 'To-do not found.') }
+    $todo = @(Get-Prop $r.Task 'todos' $null) | Where-Object { $_ -and $_.id -eq $item.todoId } | Select-Object -First 1
+    if ([bool]$todo.done -eq $Done) { return }
+    $todo.done = $Done
+    $r.Task.updatedAt = Format-IsoDateTime (Get-Date)
+    Add-HistoryEntry $r.Task 'modificato' $(if ($Done) { (T 'To-do completed: {0}' $todo.text) } else { (T 'To-do reopened: {0}' $todo.text) })
+    Save-Tasks; Save-History
+}
+
+function Move-ListItemById {
+    # Drag & drop reordering: moves the element with id $Id to the place of the element $TargetId (after it when dragging
+    # downwards, before it when dragging upwards). Works on any list of objects with an 'id'. Returns $true if the order changed.
+    param($List, [string]$Id, [string]$TargetId)
+    $from = -1; $to = -1
+    for ($k = 0; $k -lt $List.Count; $k++) {
+        if ($List[$k].id -eq $Id) { $from = $k }
+        if ($List[$k].id -eq $TargetId) { $to = $k }
+    }
+    if ($from -lt 0 -or $to -lt 0 -or $from -eq $to) { return $false }
+    $item = $List[$from]
+    $List.RemoveAt($from)
+    $List.Insert($to, $item)   # after removing, index $to is "after the target" when moving down and "before it" when moving up
+    return $true
+}
+
+function Move-TodayItem {
+    # Reorders Today (the order is stored: the items list is the display order)
+    param([string]$Id, [string]$TargetId)
+    if (Move-ListItemById $script:State.Today.items $Id $TargetId) { Save-Tasks }
+}
+
+function Set-TodayItemText {
+    # Renames an item of Today. For a linked item the to-do of the TASK is renamed (same text in both places, logged in the task history).
+    param([string]$Id, [string]$Text)
+    $text = ([string]$Text).Trim()
+    if ($text -eq '') { throw (T 'Type the to-do first.') }
+    if ($text.Length -gt $script:TodoMaxLength) { throw (T 'A to-do cannot exceed {0} characters.' $script:TodoMaxLength) }
+    $item = $script:State.Today.items | Where-Object { $_.id -eq $Id } | Select-Object -First 1
+    if ($null -eq $item) { throw (T 'To-do not found.') }
+    if (-not $item.taskId) {
+        if ($item.text -ne $text) { $item.text = $text; Save-Tasks }
+        return
+    }
+    $r = Resolve-TodayItem $item
+    if ($null -eq $r) { throw (T 'To-do not found.') }
+    $todo = @(Get-Prop $r.Task 'todos' $null) | Where-Object { $_ -and $_.id -eq $item.todoId } | Select-Object -First 1
+    if ($todo.text -eq $text) { return }
+    $old = [string]$todo.text
+    $todo.text = $text
+    $r.Task.updatedAt = Format-IsoDateTime (Get-Date)
+    Add-HistoryEntry $r.Task 'modificato' (T 'To-do renamed: "{0}" -> "{1}"' $old $text)
+    Save-Tasks; Save-History
+}
+
+function Remove-TodayItem {
+    # Deletes one item from Today or Archived (a linked to-do stays in its task)
+    param([string]$Id)
+    $item = $script:State.Today.items | Where-Object { $_.id -eq $Id } | Select-Object -First 1
+    if ($null -eq $item) { return }
+    [void]$script:State.Today.items.Remove($item)
+    Save-Tasks
+}
+
+function Restore-TodayItems {
+    # Archived -> Today. $Ids = specific items; without it every archived item is restored. Returns how many.
+    param([string[]]$Ids = $null)
+    $now = Format-IsoDateTime (Get-Date)
+    $count = 0
+    foreach ($i in @($script:State.Today.items)) {
+        if (-not $i.archived -or ($null -ne $Ids -and $Ids -notcontains $i.id)) { continue }
+        $i.archived = $false; $i.archivedAt = $null; $i.addedAt = $now; $count++
+    }
+    if ($count -gt 0) { Save-Tasks }
+    return $count
+}
+
+function Remove-ArchivedTodayItems {
+    # Deletes archived items: the given ones, or all of them. Linked to-dos stay in their tasks. Returns how many.
+    param([string[]]$Ids = $null)
+    $drop = @($script:State.Today.items | Where-Object { $_.archived -and ($null -eq $Ids -or $Ids -contains $_.id) })
+    foreach ($i in $drop) { [void]$script:State.Today.items.Remove($i) }
+    if ($drop.Count -gt 0) { Save-Tasks }
+    return $drop.Count
 }
 
 # ------------------------------------------------------------------ Reminders

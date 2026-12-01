@@ -347,10 +347,21 @@ $steps.Enqueue({
     $script:Td.N.txtTodoNew.Text = 'Primo passo'; Add-TodoFromInput
     $script:Td.N.txtTodoNew.Text = 'Secondo passo'; Add-TodoFromInput
     Check 'dialogo: due to-do aggiunti e contatore 0/2' ($script:Td.N.todoList.Children.Count -eq 2 -and $script:Td.N.txtTodoCount.Text -eq '0/2') $script:Td.N.txtTodoCount.Text
-    $todoCheck = $script:Td.N.todoList.Children[0].Children[1]
+    $todoCheck = @($script:Td.N.todoList.Children[0].Child.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] })[0]
     $todoCheck.IsChecked = $true
     $todoCheck.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
     Check 'dialogo: spuntare un to-do aggiorna il contatore a 1/2' ($script:Td.N.txtTodoCount.Text -eq '1/2') $script:Td.N.txtTodoCount.Text
+    # reorder (drop handler of the rows) and rename in place (double-click -> Start-TodoEdit)
+    $dlgIds = @($script:Td.Todos | ForEach-Object { $_.id })
+    & $script:RowDropHandlers['nexora/task-todo'] $dlgIds[0] $dlgIds[1]
+    Check 'dialogo: trascinare una voce sull''altra cambia l''ordine e conserva le spunte' (((@($script:Td.Todos | ForEach-Object { $_.text })) -join '|') -eq 'Secondo passo|Primo passo' -and $script:Td.N.txtTodoCount.Text -eq '1/2') $script:Td.N.txtTodoCount.Text
+    $dlgLabel = @($script:Td.N.todoList.Children[0].Child.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] -and $_.Tag -is [string] })[0]
+    Start-TodoEdit $dlgLabel
+    $dlgBox = @($script:Td.N.todoList.Children[0].Child.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] })[0]
+    Check 'dialogo: il doppio clic trasforma il nome in un campo di testo' ($null -ne $dlgBox -and $dlgBox.Text -eq 'Secondo passo') ''
+    $dlgBox.Text = 'Secondo passo modificato'
+    Complete-InlineEdit $dlgBox $true
+    Check 'dialogo: il nome modificato resta in elenco' (@($script:Td.Todos | ForEach-Object { $_.text })[0] -eq 'Secondo passo modificato') ''
     $script:Td.N.txtTodoNew.Text = 'Terzo non aggiunto'   # typed but not added: Save must keep it
     $script:Td.N.txtDue.Text = 'data-sbagliata'
     Save-TaskDialog
@@ -364,6 +375,7 @@ $steps.Enqueue({
     Check 'link modificato dal dialogo salvato' ($t.link -eq 'https://example.test/edited') $t.link
     $tc = Get-TodoCounts $t
     Check 'to-do salvati dal dialogo (compreso quello digitato e non aggiunto)' ($tc.Total -eq 3 -and $tc.Done -eq 1) "$($tc.Done)/$($tc.Total)"
+    Check 'to-do salvati nell''ordine scelto e con il nome modificato' ((@($t.todos | ForEach-Object { $_.text }) -join '|') -eq 'Secondo passo modificato|Primo passo|Terzo non aggiunto') (@($t.todos | ForEach-Object { $_.text }) -join '|')
     Refresh-All
     $todoRow = $script:Ui.grid.Items | Where-Object { $_.Id -eq $t.id } | Select-Object -First 1
     $plainRow = $script:Ui.grid.Items | Where-Object { $_.Id -ne $t.id } | Select-Object -First 1
@@ -668,6 +680,124 @@ $steps.Enqueue({
     Check 'main window has the NEXORA icon' ($null -ne $script:Win.Icon) ''
     Check 'main window is titled NEXORA' ($script:Win.Title -eq 'NEXORA') $script:Win.Title
     $script:Ab.W.Close()
+})
+# ---- Today's to-dos
+function Get-TodayRowParts {
+    # parts of row $Index of the Today list: Row (DockPanel), Buttons (right-docked, in order), Check (CheckBox or $null), Stack
+    param([int]$Index)
+    $card = $script:Ui.todayList.Children[$Index]
+    $row = $card.Child
+    $buttons = @($row.Children | Where-Object { $_ -is [System.Windows.Controls.Button] })
+    $stack = $row.Children[$row.Children.Count - 1]
+    return [pscustomobject]@{ Row = $row; Buttons = $buttons; Stack = $stack; Card = $card; Check = ($row.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] } | Select-Object -First 1) }
+}
+$steps.Enqueue({
+    $u = $script:Ui
+    $navItems = @($u.navToday.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.RadioButton] })
+    Check "Todo di oggi: una sola voce di menu, nessuna voce separata per gli archiviati" ($navItems.Count -eq 9 -and $null -eq $script:Win.FindName('navArchived')) "voci=$($navItems.Count)"
+    $script:SmokeTodoTask = Add-AppTask @{ Code = 'TDY-S1'; Title = 'Task con voci da fare'; Description = ''; Referent = 'Anna Rossi'; Link = ''; StatusId = 'todo'; PriorityId = 'medium'; DueDate = $null
+        Todos = @([pscustomobject]@{ id = 'a'; text = 'Prima voce del task'; done = $false }, [pscustomobject]@{ id = 'b'; text = 'Seconda voce del task'; done = $false }) }
+    $script:State.Today.items.Clear(); $script:State.Today.rollDate = Get-TodayKey
+    $u.navToday.IsChecked = $true
+    $script:Win.UpdateLayout()
+    Check 'Todo di oggi: si apre la vista e la tabella dei task è nascosta' ($u.todayView.Visibility -eq 'Visible' -and $u.tableCard.Visibility -eq 'Collapsed' -and $u.settingsView.Visibility -eq 'Collapsed' -and $u.btnNew.Visibility -eq 'Collapsed') ''
+    Check 'Todo di oggi: titolo della pagina' ($u.txtTitle.Text -eq "Today's to-dos") $u.txtTitle.Text
+    Check 'Todo di oggi: senza voci mostra lo stato vuoto' ($u.todayEmpty.Visibility -eq 'Visible' -and $u.todayList.Children.Count -eq 0) ''
+    $u.txtTodayNew.Text = 'Voce scritta a mano'
+    Add-TodayFromInput
+    Check 'Todo di oggi: la voce scritta compare in elenco e il campo si svuota' ($u.todayList.Children.Count -eq 1 -and $u.txtTodayNew.Text -eq '' -and $u.todayEmpty.Visibility -eq 'Collapsed') ''
+    $caretX = $u.txtTodayNew.TransformToAncestor($u.todayHint.Parent).Transform($u.txtTodayNew.GetRectFromCharacterIndex(0).TopLeft).X
+    $hintX = $u.todayHint.TransformToAncestor($u.todayHint.Parent).Transform([System.Windows.Point]::new(0, 0)).X
+    Check 'Todo di oggi: segnaposto allineato al cursore' ([math]::Abs($caretX - $hintX) -le 1.0) "cursore=$caretX segnaposto=$hintX"
+    $script:dlg = Show-TodoPicker -NoModal
+    $script:dlg.UpdateLayout()
+})
+$steps.Enqueue({
+    $u = $script:Ui; $pk = $script:Pk
+    $boxes = @($pk.N.pickList.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] })
+    $eligible = @(Get-EligibleTodos)
+    Check 'selettore: elenca tutte le voci aperte dei task aperti' ($boxes.Count -eq $eligible.Count -and $boxes.Count -ge 2) "caselle=$($boxes.Count) idonee=$($eligible.Count)"
+    Check 'selettore: senza selezione il pulsante Aggiungi è disattivato' (-not $pk.N.pickAdd.IsEnabled) ''
+    $pk.N.pickSearch.Text = 'Prima voce del task'
+    $shown = @($pk.N.pickList.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] })
+    Check 'selettore: la ricerca filtra le voci' ($shown.Count -eq 1) "visibili=$($shown.Count)"
+    $shown[0].IsChecked = $true
+    $shown[0].RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $pk.N.pickSearch.Text = ''
+    Check 'selettore: la voce spuntata resta spuntata dopo la ricerca e il pulsante si attiva' ($pk.N.pickAdd.IsEnabled -and $pk.Selected.Count -eq 1) "selezionate=$($pk.Selected.Count)"
+    ShotWin $script:dlg '06-todo-picker-dark'
+    $pk.N.pickAdd.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check 'selettore: restituisce la voce scelta' ($null -ne $pk.Result -and @($pk.Result).Count -eq 1 -and @($pk.Result)[0].taskId -eq $script:SmokeTodoTask.id) ''
+    $null = Add-TodayLinkedItems $pk.Result
+    Refresh-TodayView
+    Check 'Todo di oggi: la voce dal task compare con il task di origine' ($u.todayList.Children.Count -eq 2 -and ((Get-TodayRowParts 1).Stack.Children[1].Text -match 'TDY-S1')) ''
+    ShotWin $script:Win '07-today-dark'
+    # checking the linked row completes the to-do in its task
+    $parts = Get-TodayRowParts 1
+    $parts.Check.IsChecked = $true
+    $parts.Check.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $todoNow = @((Get-TaskById $script:SmokeTodoTask.id).todos | Where-Object { $_.id -eq 'a' })[0]
+    Check 'Todo di oggi: spuntare la voce collegata la completa nel task' ($todoNow.done -eq $true) ''
+    Check 'Todo di oggi: la voce completata resta visibile fino a mezzanotte' ($u.todayList.Children.Count -eq 2) ''
+})
+$steps.Enqueue({
+    $u = $script:Ui
+    # drag & drop: the drop handler of the rows swaps the two items
+    $idFirst = $u.todayList.Children[0].Tag.Id; $idSecond = $u.todayList.Children[1].Tag.Id
+    & $script:RowDropHandlers['nexora/today-todo'] $idFirst $idSecond
+    Check 'Todo di oggi: trascinare una riga sull''altra cambia l''ordine' ((Get-TodayRowParts 0).Stack.Children[0].Text -eq 'Prima voce del task' -and (Get-TodayRowParts 1).Stack.Children[0].Text -eq 'Voce scritta a mano') ''
+    $gripTip = @((Get-TodayRowParts 0).Row.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] })[0].ToolTip
+    Check 'Todo di oggi: ogni riga ha la maniglia di trascinamento' ($gripTip -eq 'Drag to reorder' -and $u.todayList.Children[0].AllowDrop) "$gripTip"
+    # double-click on the name: edit in place; renaming a linked item renames the task's to-do too
+    Start-TodayEdit (Get-TodayRowParts 0).Stack.Children[0]
+    $box = (Get-TodayRowParts 0).Stack.Children[0]
+    Check 'Todo di oggi: il doppio clic trasforma il nome in un campo di testo' ($box -is [System.Windows.Controls.TextBox] -and $box.Text -eq 'Prima voce del task') ''
+    $box.Text = 'Prima voce rinominata'
+    ShotWin $script:Win '07b-today-editing-dark'
+    Complete-InlineEdit $box $true
+    $taskTodo = @((Get-TaskById $script:SmokeTodoTask.id).todos | Where-Object { $_.id -eq 'a' })[0]
+    Check 'Todo di oggi: rinominare una voce collegata la rinomina anche nel task' ($taskTodo.text -eq 'Prima voce rinominata') $taskTodo.text
+    Check 'Todo di oggi: la riga mostra il nuovo nome' ((Get-TodayRowParts 0).Stack.Children[0].Text -eq 'Prima voce rinominata') ''
+    # Escape / unchanged: nothing changes
+    Start-TodayEdit (Get-TodayRowParts 1).Stack.Children[0]
+    $box2 = (Get-TodayRowParts 1).Stack.Children[0]
+    $box2.Text = 'testo scartato'
+    Complete-InlineEdit $box2 $false
+    Check 'Todo di oggi: Esc annulla la modifica' ((Get-TodayRowParts 1).Stack.Children[0].Text -eq 'Voce scritta a mano') ''
+})
+$steps.Enqueue({
+    $u = $script:Ui
+    # midnight: the done linked item disappears, the open standalone one moves to Archived
+    $script:State.Today.rollDate = Format-IsoDate (Get-Date).AddDays(-1)
+    Test-DayRollover
+    Check 'mezzanotte: in Todo di oggi non resta nulla' ($u.todayList.Children.Count -eq 0 -and $u.todayEmpty.Visibility -eq 'Visible') "righe=$($u.todayList.Children.Count)"
+    Check 'mezzanotte: il pulsante Archiviati mostra il conteggio' ($u.lblTodayArchive.Text -eq 'Archived (1)') $u.lblTodayArchive.Text
+    $u.btnTodayArchive.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check "Archiviati: si raggiungono dalla pagina di oggi (barra e titolo cambiano)" ($u.todayArchiveBar.Visibility -eq 'Visible' -and $u.todayBar.Visibility -eq 'Collapsed' -and $u.txtTitle.Text -eq 'Archived to-dos' -and $u.todayList.Children.Count -eq 1) "righe=$($u.todayList.Children.Count)"
+    ShotWin $script:Win '08-today-archived-dark'
+    $b = (Get-TodayRowParts 0).Buttons
+    Check 'Archiviati: la riga ha Ripristina ed Elimina' ($b.Count -eq 2) "pulsanti=$($b.Count)"
+    $b[1].RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))   # restore (docked right, added second)
+    Check 'Archiviati: Ripristina riporta la voce in Todo di oggi' (@(Get-TodayItems 'archived').Count -eq 0 -and @(Get-TodayItems 'today').Count -eq 1 -and $u.todayEmpty.Visibility -eq 'Visible') ''
+    $u.btnTodayBack.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check 'Todo di oggi: il pulsante Torna a oggi riporta alla lista' ($u.todayBar.Visibility -eq 'Visible' -and $u.todayList.Children.Count -eq 1) ''
+    # archive again, then "Restore all" and "Delete all"
+    $null = Add-TodayItem 'Seconda voce a mano'
+    $script:State.Today.rollDate = Format-IsoDate (Get-Date).AddDays(-1); Test-DayRollover
+    $u.btnTodayArchive.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $u.btnTodayRestoreAll.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check 'Archiviati: Ripristina tutti riporta tutte le voci in Todo di oggi' (@(Get-TodayItems 'archived').Count -eq 0 -and @(Get-TodayItems 'today').Count -eq 2 -and $u.todayBar.Visibility -eq 'Visible') ''
+    $script:State.Today.rollDate = Format-IsoDate (Get-Date).AddDays(-1); Test-DayRollover
+    $u.btnTodayArchive.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $savedShowMessage = (Get-Command Show-Message).ScriptBlock
+    try {
+        Set-Item Function:\Show-Message -Value { param([string]$Title, [string]$Text = '', [string]$Yes = 'OK', [string]$No = '', [switch]$Danger, [string]$Icon = 'info') return $true }
+        $u.btnTodayDeleteAll.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    } finally { Set-Item Function:\Show-Message -Value $savedShowMessage }
+    Check 'Archiviati: Elimina tutti svuota l''archivio' (@(Get-TodayItems 'archived').Count -eq 0 -and $u.todayEmpty.Visibility -eq 'Visible') ''
+    Check 'Archiviati: eliminare dall''archivio non tocca il to-do del task' (@((Get-TaskById $script:SmokeTodoTask.id).todos).Count -eq 2) ''
+    $u.navDashboard.IsChecked = $true
+    Check 'tornando alla dashboard la tabella dei task è visibile' ($u.tableCard.Visibility -eq 'Visible' -and $u.todayView.Visibility -eq 'Collapsed') ''
 })
 $steps.Enqueue({
     Check 'nessun errore UI intercettato' ($script:UiErrors.Count -eq 0) ($script:UiErrors -join ' | ')

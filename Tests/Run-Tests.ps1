@@ -503,6 +503,204 @@ Test-Case 'to-dos survive a save and reload, and old files without them load cle
     Assert-Eq (Get-TodoCounts $fixed[0]).Total 0
 }
 
+Write-Host "Today's to-dos" -ForegroundColor Yellow
+function New-TodoTask {
+    # an open task with the given to-do texts (ids t1, t2, ...)
+    param([string]$Code, [string[]]$Texts, [string]$Status = 'todo')
+    $in = New-In $Code "task $Code" $null 'medium' $Status
+    $i = 0
+    $in.Todos = @($Texts | ForEach-Object { $i++; [pscustomobject]@{ id = "t$i"; text = $_; done = $false } })
+    return (Add-AppTask $in)
+}
+function Clear-Today { $script:State.Today.items.Clear(); $script:State.Today.rollDate = (Get-TodayKey) }
+function Move-TodayToYesterday { $script:State.Today.rollDate = (Format-IsoDate (Get-Date).AddDays(-1)) }
+
+Test-Case "Today starts empty, a standalone to-do can be added, checked and removed" {
+    Clear-Today
+    Assert-Eq @(Get-TodayItems 'today').Count 0
+    $i = Add-TodayItem '  chiamare il fornitore  '
+    $list = @(Get-TodayItems 'today')
+    Assert-Eq $list.Count 1; Assert-Eq $list[0].Text 'chiamare il fornitore' 'text not trimmed'; Assert-True (-not $list[0].Linked)
+    Assert-Throws { Add-TodayItem '   ' } 'an empty to-do was accepted'
+    Set-TodayItemDone $i.id $true
+    Assert-True (@(Get-TodayItems 'today')[0].Done) 'done flag not stored'
+    Remove-TodayItem $i.id
+    Assert-Eq @(Get-TodayItems 'today').Count 0
+}
+Test-Case "only open to-dos of open tasks can be picked, and one already in Today is not offered again" {
+    Clear-Today
+    $a = New-TodoTask 'TDY-1' @('uno', 'due')
+    $b = New-TodoTask 'TDY-2' @('tre') 'done'                    # completed task
+    $in = New-In 'TDY-3' 'con voce completata'; $in.Todos = @([pscustomobject]@{ id = 'x'; text = 'fatta'; done = $true }, [pscustomobject]@{ id = 'y'; text = 'aperta'; done = $false })
+    $c = Add-AppTask $in
+    $texts = @(Get-EligibleTodos | ForEach-Object { $_.Todo.text })
+    Assert-True ($texts -contains 'uno' -and $texts -contains 'due' -and $texts -contains 'aperta') 'open to-dos missing'
+    Assert-True (-not ($texts -contains 'tre')) 'a to-do of a completed task was offered'
+    Assert-True (-not ($texts -contains 'fatta')) 'a completed to-do was offered'
+    Assert-Eq (Add-TodayLinkedItems @([pscustomobject]@{ taskId = $a.id; todoId = 't1' })) 1
+    Assert-True (-not (@(Get-EligibleTodos) | Where-Object { $_.Task.id -eq $a.id -and $_.Todo.id -eq 't1' })) 'a to-do already in Today was offered again'
+    Assert-True (@(Get-EligibleTodos) | Where-Object { $_.Task.id -eq $a.id -and $_.Todo.id -eq 't2' }) 'the other to-do of the task must still be offered'
+    Assert-Eq (Add-TodayLinkedItems @([pscustomobject]@{ taskId = $a.id; todoId = 't1' })) 0 'adding twice must not duplicate'
+    Assert-Eq @(Get-TodayItems 'today').Count 1
+    Assert-Throws { Add-TodayLinkedItems @([pscustomobject]@{ taskId = $b.id; todoId = 't1' }) } 'a to-do of a completed task was added'
+    Assert-Throws { Add-TodayLinkedItems @([pscustomobject]@{ taskId = $c.id; todoId = 'x' }) } 'a completed to-do was added'
+}
+Test-Case "a linked to-do is not a copy: it stays in the task, and completing it in either place completes it in both" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-4' @('uno', 'due')
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' })
+    Assert-Eq @((Get-TaskById $t.id).todos).Count 2 'the to-do left its task'
+    $item = @(Get-TodayItems 'today')[0]
+    Assert-Eq $item.Text 'uno'; Assert-True $item.Linked
+    Set-TodayItemDone $item.Item.id $true
+    Assert-True (@((Get-TaskById $t.id).todos | Where-Object { $_.id -eq 't1' })[0].done) 'completing in Today did not complete it in the task'
+    Assert-True ($script:State.History | Where-Object { $_.taskId -eq $t.id -and $_.text -like '*uno*' }) 'not logged in the task history'
+    # and the other way: completing from the task is seen in Today
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't2' })
+    $edit = New-In 'TDY-4' 'task TDY-4'
+    $edit.Todos = @([pscustomobject]@{ id = 't1'; text = 'uno'; done = $true }, [pscustomobject]@{ id = 't2'; text = 'due'; done = $true })
+    $null = Update-AppTask $t.id $edit
+    Assert-True (@(Get-TodayItems 'today') | Where-Object { $_.Text -eq 'due' -and $_.Done }) 'completing in the task did not show in Today'
+    Set-TodayItemDone (@(Get-TodayItems 'today') | Where-Object { $_.Text -eq 'due' })[0].Item.id $false
+    Assert-True (-not (@((Get-TaskById $t.id).todos | Where-Object { $_.id -eq 't2' })[0].done)) 'reopening in Today did not reopen it in the task'
+}
+Test-Case "at midnight completed items disappear and the others are archived (the linked to-do stays in its task)" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-5' @('aperta', 'fatta')
+    $s1 = Add-TodayItem 'standalone aperta'; $s2 = Add-TodayItem 'standalone fatta'
+    Set-TodayItemDone $s2.id $true
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' }, [pscustomobject]@{ taskId = $t.id; todoId = 't2' })
+    $linkedDone = @(Get-TodayItems 'today') | Where-Object { $_.Text -eq 'fatta' }
+    Set-TodayItemDone $linkedDone.Item.id $true
+    Assert-True (-not (Invoke-TodayRoll)) 'rolled over on the same day'
+    Move-TodayToYesterday
+    Assert-True (Invoke-TodayRoll) 'no roll on a new day'
+    Assert-Eq @(Get-TodayItems 'today').Count 0 'unfinished items stayed in Today'
+    $arch = @(Get-TodayItems 'archived' | ForEach-Object { $_.Text })
+    Assert-Eq $arch.Count 2 "archived: $($arch -join ', ')"
+    Assert-True ($arch -contains 'standalone aperta' -and $arch -contains 'aperta') 'unfinished items not archived'
+    Assert-True (-not ($arch -contains 'standalone fatta' -or $arch -contains 'fatta')) 'a completed item was archived instead of removed'
+    Assert-Eq @((Get-TaskById $t.id).todos).Count 2 'the task lost a to-do at midnight'
+    Assert-True (-not (Invoke-TodayRoll)) 'rolled twice on the same day'
+}
+Test-Case "archived items can be restored (one or all) and deleted (one or all); restored ones are archived again next midnight" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-6' @('uno')
+    $a = Add-TodayItem 'a'; $b = Add-TodayItem 'b'; $c = Add-TodayItem 'c'
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' })
+    Move-TodayToYesterday; $null = Invoke-TodayRoll
+    Assert-Eq @(Get-TodayItems 'archived').Count 4
+    Assert-Eq (Restore-TodayItems @($a.id)) 1
+    Assert-Eq @(Get-TodayItems 'today').Count 1; Assert-Eq @(Get-TodayItems 'archived').Count 3
+    Assert-Eq (Remove-ArchivedTodayItems @($b.id)) 1
+    Assert-Eq @(Get-TodayItems 'archived').Count 2
+    Assert-Eq (Restore-TodayItems) 2 'restore all'
+    Assert-Eq @(Get-TodayItems 'today').Count 3; Assert-Eq @(Get-TodayItems 'archived').Count 0
+    Move-TodayToYesterday; $null = Invoke-TodayRoll
+    Assert-Eq @(Get-TodayItems 'archived').Count 3 'restored items must be archived again at the next midnight'
+    Assert-Eq (Remove-ArchivedTodayItems) 3 'delete all'
+    Assert-Eq @(Get-TodayItems 'archived').Count 0
+    Assert-Eq @((Get-TaskById $t.id).todos).Count 1 'deleting an archived linked item deleted the to-do from its task'
+    Assert-Eq (Restore-TodayItems) 0
+}
+Test-Case "completing a to-do from its task removes it from Archived; completing the TASK removes all its to-dos from Today and Archived" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-7' @('uno', 'due', 'tre')
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' }, [pscustomobject]@{ taskId = $t.id; todoId = 't2' })
+    Move-TodayToYesterday; $null = Invoke-TodayRoll
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't3' })   # one in Today, two in Archived
+    Assert-Eq @(Get-TodayItems 'archived').Count 2; Assert-Eq @(Get-TodayItems 'today').Count 1
+    $edit = New-In 'TDY-7' 'task TDY-7'
+    $edit.Todos = @([pscustomobject]@{ id = 't1'; text = 'uno'; done = $true }, [pscustomobject]@{ id = 't2'; text = 'due'; done = $false }, [pscustomobject]@{ id = 't3'; text = 'tre'; done = $false })
+    $null = Update-AppTask $t.id $edit
+    Assert-Eq @(Get-TodayItems 'archived').Count 1 'a to-do completed from its task stayed in Archived'
+    Assert-Eq @(Get-TodayItems 'archived')[0].Text 'due'
+    Assert-Eq @((Get-TaskById $t.id).todos).Count 3 'the to-dos must stay in the task'
+    $null = Complete-AppTask $t.id
+    Assert-Eq (@(Get-TodayItems 'today').Count + @(Get-TodayItems 'archived').Count) 0 'the to-dos of a completed task are still in Today/Archived'
+    Assert-Eq $script:State.Today.items.Count 0 'items left in the stored list'
+}
+Test-Case "deleting a task or one of its to-dos removes the linked items" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-8' @('uno', 'due'); $u = New-TodoTask 'TDY-9' @('x')
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' }, [pscustomobject]@{ taskId = $t.id; todoId = 't2' }, [pscustomobject]@{ taskId = $u.id; todoId = 't1' })
+    $edit = New-In 'TDY-8' 'task TDY-8'; $edit.Todos = @([pscustomobject]@{ id = 't2'; text = 'due'; done = $false })
+    $null = Update-AppTask $t.id $edit
+    Assert-Eq @(Get-TodayItems 'today').Count 2 'removing a to-do from its task must drop its link'
+    Remove-AppTask $u.id
+    Assert-Eq @(Get-TodayItems 'today').Count 1 'deleting a task must drop its links'
+}
+Test-Case "reordering (drag & drop): an item takes the place of the one it is dropped on, and the order is stored" {
+    Clear-Today
+    $ids = @('a', 'b', 'c', 'd' | ForEach-Object { (Add-TodayItem $_).id })
+    $order = { (@(Get-TodayItems 'today') | ForEach-Object { $_.Text }) -join '' }
+    Move-TodayItem $ids[0] $ids[2]; Assert-Eq (& $order) 'bcad' 'dragging down: the item must land after the target'
+    Move-TodayItem $ids[3] $ids[1]; Assert-Eq (& $order) 'dbca' 'dragging up: the item must land before the target'
+    Move-TodayItem $ids[3] $ids[3]; Move-TodayItem $ids[3] 'unknown'; Move-TodayItem 'unknown' $ids[0]
+    Assert-Eq (& $order) 'dbca' 'a drop on itself or on an unknown id must change nothing'
+    $null = Reload-AppState
+    Assert-Eq (& $order) 'dbca' 'the order was not stored'
+    $l = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($x in 'p', 'q', 'r') { $l.Add([pscustomobject]@{ id = $x }) }
+    Assert-True (Move-ListItemById $l 'p' 'r'); Assert-Eq (($l | ForEach-Object { $_.id }) -join '') 'qrp'
+    Assert-True (-not (Move-ListItemById $l 'p' 'p'))
+}
+Test-Case "renaming a to-do from Today: standalone changes its text, a linked one renames the task's to-do (and the task's rename shows in Today)" {
+    Clear-Today
+    $t = New-TodoTask 'TDY-11' @('originale')
+    $s = Add-TodayItem 'a mano'
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' })
+    Set-TodayItemText $s.id '  rinominata a mano  '
+    Assert-Eq (@(Get-TodayItems 'today') | Where-Object { -not $_.Linked }).Text 'rinominata a mano'
+    $linked = @(Get-TodayItems 'today') | Where-Object { $_.Linked }
+    Set-TodayItemText $linked.Item.id 'rinominata da oggi'
+    Assert-Eq (@((Get-TaskById $t.id).todos)[0].text) 'rinominata da oggi' 'the task to-do was not renamed'
+    Assert-True ($script:State.History | Where-Object { $_.taskId -eq $t.id -and $_.text -like '*originale*rinominata da oggi*' }) 'rename not logged in the task history'
+    $edit = New-In 'TDY-11' 'task TDY-11'; $edit.Todos = @([pscustomobject]@{ id = 't1'; text = 'rinominata dal task'; done = $false })
+    $null = Update-AppTask $t.id $edit
+    Assert-Eq (@(Get-TodayItems 'today') | Where-Object { $_.Linked }).Text 'rinominata dal task' "the task's rename did not show in Today"
+    Assert-Eq @(Get-TodayItems 'today').Count 2 'the link must survive a rename'
+    Assert-Throws { Set-TodayItemText $s.id '   ' } 'an empty name was accepted'
+    Assert-Throws { Set-TodayItemText $s.id ('x' * ($script:TodoMaxLength + 1)) } 'an over-long name was accepted'
+    Assert-Throws { Set-TodayItemText 'unknown' 'x' } 'unknown item accepted'
+}
+Test-Case "Today survives a reload, a file without the field loads, and a merge keeps the links with the new task ids" {
+  try {
+    Clear-Today
+    $t = New-TodoTask 'TDY-10' @('uno')
+    $s = Add-TodayItem 'standalone'
+    $null = Add-TodayLinkedItems @([pscustomobject]@{ taskId = $t.id; todoId = 't1' })
+    Move-TodayToYesterday; $null = Invoke-TodayRoll
+    $null = Restore-TodayItems @($s.id)
+    $null = Reload-AppState
+    Assert-Eq @(Get-TodayItems 'today').Count 1; Assert-Eq @(Get-TodayItems 'archived').Count 1
+    Assert-Eq @(Get-TodayItems 'archived')[0].Text 'uno'; Assert-True @(Get-TodayItems 'archived')[0].Linked
+    # an old file (no 'today' block) loads with an empty Today
+    $old = Join-Path $tmp 'today-old'; New-Item -ItemType Directory -Force $old | Out-Null
+    Set-Content (Join-Path $old 'tasks.json') '{"version":1,"tasks":[{"id":"o1","code":"OLD-1","title":"vecchio","statusId":"todo","priorityId":"high","createdAt":"2026-01-01T10:00:00","updatedAt":"2026-01-01T10:00:00"}]}'
+    Initialize-Storage -DataPath $old
+    $st = Initialize-AppState
+    Assert-Eq $st.Today.items.Count 0; Assert-Eq @(Get-TodayItems 'today').Count 0
+    Assert-Eq $st.Today.rollDate (Get-TodayKey) 'a missing rollDate must start at today (no spurious roll)'
+    # merge: both folders have a task with the same id; the linked item must follow the renamed source task
+    $dst = Join-Path $tmp 'today-merge-target'; New-Item -ItemType Directory -Force $dst | Out-Null
+    Set-Content (Join-Path $dst 'tasks.json') ('{"version":1,"tasks":[{"id":"same","code":"DST-1","title":"dest","statusId":"todo","priorityId":"high","createdAt":"2026-01-01T10:00:00","updatedAt":"2026-01-01T10:00:00","todos":[{"id":"d1","text":"dest voce","done":false}]}],"today":{"rollDate":"' + (Get-TodayKey) + '","items":[{"id":"i-dst","taskId":"same","todoId":"d1","archived":false},{"id":"i-same","text":"solo dest","archived":false}]}}')
+    $dataSrc = Join-Path $tmp 'today-merge-source'; New-Item -ItemType Directory -Force $dataSrc | Out-Null
+    Initialize-Storage -DataPath $dataSrc; $null = Initialize-AppState
+    $srcTask = New-TodoTask 'SRC-1' @('src voce'); $srcTask.id = 'same'
+    $script:State.Today.items.Clear()
+    $script:State.Today.items.Add([pscustomobject]@{ id = 'i-same'; text = ''; taskId = 'same'; todoId = 't1'; done = $false; archived = $true; addedAt = $null; archivedAt = $null })
+    $merged = Get-MergedAppDataState -Path $dst
+    $mDst = $merged.Tasks | Where-Object { $_.title -eq 'dest' }; $mSrc = $merged.Tasks | Where-Object { $_.code -eq 'SRC-1' }
+    Assert-True ($mDst.id -ne $mSrc.id) 'task id collision not resolved'
+    Assert-Eq $merged.Today.items.Count 3 'items from both folders expected'
+    $fromSrc = $merged.Today.items | Where-Object { $_.archived -and $_.taskId }
+    Assert-Eq $fromSrc.taskId $mSrc.id 'the linked item did not follow the renamed task'
+    Assert-Eq @($merged.Today.items | Where-Object { $_.taskId -eq $mDst.id }).Count 1 'destination link lost'
+    Assert-Eq @($merged.Today.items.id | Select-Object -Unique).Count 3 'item ids must stay unique after the merge'
+  } finally { Initialize-Storage -DataPath $tmp; $null = Initialize-AppState }
+}
+
 Write-Host 'Custom owners' -ForegroundColor Yellow
 Test-Case 'create, rename and reorder owner' {
     $r = Add-Referent 'Mario Rossi'

@@ -124,6 +124,79 @@ function On {
     $Control."add_$Event"($wrapper)
 }
 
+# ------------------------------------------------------------------ List rows: drag & drop reordering and inline editing
+# Shared by the to-do list of the task dialog and by the Today page. Handlers cannot capture local variables (no closures, see
+# HANDOFF), so everything a handler needs travels in the control's Tag and the callbacks are static scriptblocks.
+
+$script:RowDropHandlers = @{}   # drag format -> scriptblock(draggedId, targetId), set by the screen that owns the list
+
+function Register-RowDragReorder {
+    # $Handle: the grip that starts the drag. $Card: the Border of the row (drop target, highlighted while hovered).
+    param($Handle, $Card, [string]$Id, [string]$Format)
+    $info = [pscustomobject]@{ Id = $Id; Format = $Format }
+    $Handle.Cursor = [System.Windows.Input.Cursors]::SizeAll
+    $Handle.Tag = $info
+    $Card.AllowDrop = $true
+    $Card.Tag = $info
+    On $Handle 'PreviewMouseMove' { param($s, $e)
+        if ($e.LeftButton -ne [System.Windows.Input.MouseButtonState]::Pressed) { return }
+        $data = [System.Windows.DataObject]::new($s.Tag.Format, [object][string]$s.Tag.Id)
+        [void][System.Windows.DragDrop]::DoDragDrop($s, $data, [System.Windows.DragDropEffects]::Move)
+    }
+    On $Card 'DragOver' { param($s, $e)
+        if ($e.Data.GetDataPresent([string]$s.Tag.Format)) {
+            $e.Effects = [System.Windows.DragDropEffects]::Move
+            $s.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'SelectBrush')
+        } else { $e.Effects = [System.Windows.DragDropEffects]::None }
+        $e.Handled = $true
+    }
+    On $Card 'DragLeave' { param($s, $e) $s.ClearValue([System.Windows.Controls.Border]::BackgroundProperty) }
+    On $Card 'Drop' { param($s, $e)
+        $s.ClearValue([System.Windows.Controls.Border]::BackgroundProperty)
+        $fmt = [string]$s.Tag.Format
+        if ($e.Data.GetDataPresent($fmt)) {
+            $from = [string]$e.Data.GetData($fmt)
+            $handler = $script:RowDropHandlers[$fmt]
+            if ($from -ne [string]$s.Tag.Id -and $null -ne $handler) { & $handler $from ([string]$s.Tag.Id) }
+        }
+        $e.Handled = $true
+    }
+}
+
+function Start-InlineEdit {
+    # Swaps a TextBlock for a TextBox in the same place (double-click to edit). Enter or leaving the box saves, Escape cancels.
+    # $Commit = { param($id, $text) ... } applies the change (may throw: the error is shown); $Refresh = { } redraws the list.
+    param($Label, [string]$Id, [scriptblock]$Commit, [scriptblock]$Refresh)
+    $panel = $Label.Parent
+    $index = $panel.Children.IndexOf($Label)
+    if ($index -lt 0) { return }
+    $box = New-Object System.Windows.Controls.TextBox
+    $box.Text = $Label.Text; $box.MaxLength = $script:TodoMaxLength
+    $box.MinHeight = 0; $box.Padding = New-Object System.Windows.Thickness(6, 3, 6, 3); $box.Margin = New-Object System.Windows.Thickness(0, -3, 0, -3)
+    $box.Tag = @{ Id = $Id; Old = [string]$Label.Text; Commit = $Commit; Refresh = $Refresh; Finished = $false }
+    $panel.Children.RemoveAt($index)
+    $panel.Children.Insert($index, $box)
+    On $box 'PreviewKeyDown' { param($s, $e)
+        if ($e.Key -eq 'Return') { Complete-InlineEdit $s $true; $e.Handled = $true }
+        elseif ($e.Key -eq 'Escape') { Complete-InlineEdit $s $false; $e.Handled = $true }
+    }
+    On $box 'LostKeyboardFocus' { param($s, $e) Complete-InlineEdit $s $true }
+    [void]$box.Focus()
+    $box.SelectAll()
+}
+
+function Complete-InlineEdit {
+    param($Box, [bool]$Save)
+    $t = $Box.Tag
+    if ($t.Finished) { return }
+    $t.Finished = $true   # Enter, then the focus loss caused by the redraw, must not save twice
+    try {
+        $text = $Box.Text.Trim()
+        if ($Save -and $text -ne '' -and $text -ne $t.Old) { & $t.Commit $t.Id $text }   # an emptied box just cancels
+    } catch { Show-UiError $_ }
+    finally { & $t.Refresh }
+}
+
 function Show-UiError {
     param($ErrorRecord)
     $msg = $ErrorRecord.Exception.Message

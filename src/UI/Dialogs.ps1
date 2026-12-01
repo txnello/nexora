@@ -215,6 +215,76 @@ function Get-TaskDialogReferentItems {
     return @($items.ToArray())
 }
 
+# ------------------------------------------------------------------ To-do picker (Today's to-dos)
+
+function Show-TodoPicker {
+    # Lets the user tick open to-dos of open tasks (any task). Returns objects { taskId, todoId }, or $null if cancelled.
+    param([switch]$NoModal)
+    $w = Import-Xaml 'TodoPickerDialog.xaml'
+    $n = Get-Named $w 'pickSearch', 'pickSearchHint', 'pickList', 'pickEmpty', 'pickCount', 'pickAdd', 'pickCancel'
+    $script:Pk = @{ W = $w; N = $n; Eligible = @(Get-EligibleTodos); Selected = @{}; Result = $null }
+    Update-TodoPickerList
+    On $n.pickSearch 'TextChanged' { param($s, $e)
+        $script:Pk.N.pickSearchHint.Visibility = $(if ($s.Text -eq '') { 'Visible' } else { 'Collapsed' })
+        Update-TodoPickerList
+    }
+    On $n.pickCancel 'Click' { param($s, $e) $script:Pk.W.Close() }
+    On $n.pickAdd 'Click' { param($s, $e)
+        $pk = $script:Pk
+        if ($pk.Selected.Count -gt 0) { $pk.Result = @($pk.Selected.Values) }
+        $pk.W.Close()
+    }
+    On $w 'PreviewKeyDown' { param($s, $e) if ($e.Key -eq 'Escape') { $script:Pk.W.Close(); $e.Handled = $true } }
+    $w.add_ContentRendered({ param($s, $e) [void]$script:Pk.N.pickSearch.Focus() })
+    Set-DialogOwner $w
+    if ($NoModal) { $w.Show(); return $w }
+    [void]$w.ShowDialog()
+    return $script:Pk.Result
+}
+
+function Update-TodoPickerList {
+    # Rebuilds the list (grouped by task) for the current search text; ticked to-dos stay ticked across searches
+    $pk = $script:Pk; $n = $pk.N
+    $q = $n.pickSearch.Text.Trim()
+    $cmp = [System.StringComparison]::OrdinalIgnoreCase
+    $n.pickList.Children.Clear()
+    $shown = 0; $lastTask = $null
+    foreach ($e in $pk.Eligible) {
+        if ($q -and $e.Task.code.IndexOf($q, $cmp) -lt 0 -and ([string]$e.Task.title).IndexOf($q, $cmp) -lt 0 -and ([string]$e.Todo.text).IndexOf($q, $cmp) -lt 0) { continue }
+        if ($null -eq $lastTask -or $lastTask -ne $e.Task.id) {
+            $head = New-Object System.Windows.Controls.TextBlock
+            $head.Text = ('{0} · {1}' -f $e.Task.code, $e.Task.title); $head.FontWeight = 'SemiBold'; $head.TextTrimming = 'CharacterEllipsis'
+            $head.Margin = New-Object System.Windows.Thickness(0, $(if ($shown -eq 0) { 0 } else { 14 }), 0, 4)
+            [void]$n.pickList.Children.Add($head)
+            $lastTask = $e.Task.id
+        }
+        $key = "$($e.Task.id)|$($e.Todo.id)"
+        $check = New-Object System.Windows.Controls.CheckBox
+        $label = New-Object System.Windows.Controls.TextBlock
+        $label.Text = [string]$e.Todo.text; $label.TextWrapping = 'Wrap'
+        $check.Content = $label; $check.Tag = $key; $check.IsChecked = $pk.Selected.ContainsKey($key)
+        $check.Margin = New-Object System.Windows.Thickness(8, 3, 0, 3)
+        [void]$n.pickList.Children.Add($check)
+        $pair = [pscustomobject]@{ taskId = [string]$e.Task.id; todoId = [string]$e.Todo.id }
+        $check.Tag = [pscustomobject]@{ Key = $key; Pair = $pair }
+        On $check 'Click' { param($s, $ev)
+            $x = $s.Tag
+            if ([bool]$s.IsChecked) { $script:Pk.Selected[$x.Key] = $x.Pair } else { $script:Pk.Selected.Remove($x.Key) }
+            Update-TodoPickerCount
+        }
+        $shown++
+    }
+    $n.pickEmpty.Visibility = $(if ($shown -eq 0) { 'Visible' } else { 'Collapsed' })
+    $n.pickEmpty.Text = $(if ($pk.Eligible.Count -eq 0) { (T 'There are no open to-dos in open tasks to add.') } else { (T 'No to-do matches your search.') })
+    Update-TodoPickerCount
+}
+
+function Update-TodoPickerCount {
+    $pk = $script:Pk
+    $pk.N.pickCount.Text = $(if ($pk.Selected.Count -gt 0) { (T '{0} selected' $pk.Selected.Count) } else { '' })
+    $pk.N.pickAdd.IsEnabled = ($pk.Selected.Count -gt 0)
+}
+
 # ------------------------------------------------------------------ Task dialog
 
 function Show-TaskDialog {
@@ -480,9 +550,12 @@ function Update-TodoEditor {
     $td = $script:Td; $n = $td.N
     $n.todoList.Children.Clear()
     $icon = $script:Win.FindResource('IconFont')
+    $script:RowDropHandlers['nexora/task-todo'] = { param($from, $to) [void](Move-ListItemById $script:Td.Todos $from $to); Update-TodoEditor }
     foreach ($item in $td.Todos) {
         $row = New-Object System.Windows.Controls.DockPanel
-        $row.Margin = New-Object System.Windows.Thickness(0, 0, 0, 4)
+        $card = New-Object System.Windows.Controls.Border    # the drop target of the row
+        $card.Padding = New-Object System.Windows.Thickness(2, 3, 0, 3); $card.CornerRadius = New-Object System.Windows.CornerRadius(6)
+        $card.Child = $row
         $remove = New-Object System.Windows.Controls.Button
         $remove.Style = $script:Win.FindResource('GhostButton')
         $remove.Tag = $item.id; $remove.ToolTip = (T 'Remove the to-do'); $remove.Padding = New-Object System.Windows.Thickness(8, 2, 8, 2)
@@ -490,17 +563,34 @@ function Update-TodoEditor {
         $glyph.Text = [string][char]0xE711; $glyph.FontFamily = $icon
         $remove.Content = $glyph
         [System.Windows.Controls.DockPanel]::SetDock($remove, 'Right')
+        $grip = New-Object System.Windows.Controls.TextBlock
+        $grip.Text = ([string][char]0x22EE) * 2; $grip.FontSize = 15; $grip.FontWeight = 'Bold'
+        $grip.Background = [System.Windows.Media.Brushes]::Transparent
+        $grip.Padding = New-Object System.Windows.Thickness(2, 1, 6, 1); $grip.Margin = New-Object System.Windows.Thickness(0, 0, 4, 0); $grip.VerticalAlignment = 'Center'
+        $grip.ToolTip = (T 'Drag to reorder')
+        $grip.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'MutedBrush')
+        [System.Windows.Controls.DockPanel]::SetDock($grip, 'Left')
         $check = New-Object System.Windows.Controls.CheckBox
-        $check.Tag = $item.id; $check.VerticalAlignment = 'Center'; $check.IsChecked = [bool]$item.done
+        $check.Tag = $item.id; $check.VerticalAlignment = 'Center'; $check.IsChecked = [bool]$item.done; $check.Margin = New-Object System.Windows.Thickness(0, 0, 4, 0)
+        [System.Windows.Controls.DockPanel]::SetDock($check, 'Left')
         $label = New-Object System.Windows.Controls.TextBlock
-        $label.Text = [string]$item.text; $label.TextWrapping = 'Wrap'
+        $label.Text = [string]$item.text; $label.TextWrapping = 'Wrap'; $label.VerticalAlignment = 'Center'; $label.Tag = $item.id
+        $label.ToolTip = (T 'Double-click to edit')
         Set-TodoLabelStyle $label ([bool]$item.done)
-        $check.Content = $label
-        [void]$row.Children.Add($remove); [void]$row.Children.Add($check)
-        [void]$n.todoList.Children.Add($row)
+        [void]$row.Children.Add($remove); [void]$row.Children.Add($grip); [void]$row.Children.Add($check); [void]$row.Children.Add($label)
+        [void]$n.todoList.Children.Add($card)
+        Register-RowDragReorder $grip $card ([string]$item.id) 'nexora/task-todo'
+        On $label 'MouseLeftButtonDown' { param($s, $e)
+            if ($e.ClickCount -eq 2) { Start-TodoEdit $s; $e.Handled = $true }
+        }
         On $check 'Click' { param($s, $e)
             $found = $script:Td.Todos | Where-Object { $_.id -eq $s.Tag } | Select-Object -First 1
-            if ($found) { $found.done = [bool]$s.IsChecked; Set-TodoLabelStyle $s.Content $found.done; Update-TodoCount }
+            if ($found) {
+                $found.done = [bool]$s.IsChecked
+                $lbl = @($s.Parent.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] -and $_.Tag -eq $found.id })[0]
+                if ($lbl) { Set-TodoLabelStyle $lbl $found.done }
+                Update-TodoCount
+            }
         }
         On $remove 'Click' { param($s, $e)
             $found = $script:Td.Todos | Where-Object { $_.id -eq $s.Tag } | Select-Object -First 1
@@ -508,6 +598,16 @@ function Update-TodoEditor {
         }
     }
     Update-TodoCount
+}
+
+function Start-TodoEdit {
+    # double-click on the name of a to-do in the task dialog: edit it in place (saved with the task, like the other fields)
+    param($Label)
+    Start-InlineEdit $Label ([string]$Label.Tag) {
+        param($id, $text)
+        $found = $script:Td.Todos | Where-Object { $_.id -eq $id } | Select-Object -First 1
+        if ($found) { $found.text = $text }
+    } { Update-TodoEditor }
 }
 
 function Set-TodoLabelStyle {

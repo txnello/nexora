@@ -310,8 +310,23 @@ function Get-MergedAppDataState {
     $sortedHistory = New-Object 'System.Collections.Generic.List[psobject]'
     foreach ($entry in @($history | Sort-Object at)) { $sortedHistory.Add($entry) }
 
+    # Today's to-dos: both lists are kept; linked items follow the new ids of the merged tasks
+    $targetToday = ConvertTo-TodayState (Get-Prop $targetRawTasks 'today' $null)
+    $sourceToday = ConvertTo-TodayState (Get-Prop $script:State 'Today' $null)
+    $todayItems = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($item in $targetToday.items) { $todayItems.Add($item) }
+    foreach ($item in $sourceToday.items) {
+        if ($item.taskId) {
+            if (-not $taskIdMap.ContainsKey([string]$item.taskId)) { continue }
+            $item.taskId = $taskIdMap[[string]$item.taskId]
+        }
+        $todayItems.Add($item)
+    }
+    $oldestRoll = @($targetToday.rollDate, $sourceToday.rollDate | Sort-Object)[0]
+    $mergedToday = ConvertTo-TodayState ([pscustomobject]@{ rollDate = $oldestRoll; items = $todayItems })
+
     return [pscustomobject]@{
-        Settings = $targetSettings; Tasks = $tasks; History = $sortedHistory
+        Settings = $targetSettings; Tasks = $tasks; History = $sortedHistory; Today = $mergedToday
         Warnings = $mergeWarnings; LastScoreDay = (Get-Date).Date
     }
 }

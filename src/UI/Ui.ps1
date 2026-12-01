@@ -19,6 +19,8 @@ $script:MainNames = @(
     'lblDashboard', 'lblAll', 'lblMine', 'lblByRef', 'lblByClient', 'lblByProject', 'lblDone', 'lblSettings', 'btnNew', 'txtTitle', 'txtSubtitle', 'statsPanel',
     'cardOpen', 'cardUrgent', 'cardOverdue', 'cardDone', 'txtOpen', 'txtUrgent', 'txtOverdue', 'txtDone', 'filterPanel', 'actionPanel', 'txtSearch', 'searchHint',
     'cmbStatus', 'cmbPriority', 'cmbClient', 'cmbProject', 'cmbReferent', 'btnClear', 'btnEdit', 'btnReminder', 'btnComplete', 'btnDuplicate', 'btnDelete', 'tableCard', 'txtInfo', 'grid',
+    'navToday', 'lblToday', 'todayView', 'todayBar', 'todayArchiveBar', 'btnTodayArchive', 'lblTodayArchive', 'btnTodayFromTasks', 'btnTodayAdd', 'txtTodayNew', 'todayHint',
+    'btnTodayDeleteAll', 'btnTodayRestoreAll', 'btnTodayBack', 'todayList', 'todayEmpty', 'todayEmptyTitle', 'todayEmptyText',
     'emptyState', 'emptyIcon', 'emptyTitle', 'emptyText', 'btnEmptyNew', 'settingsView', 'lstStatuses', 'btnStAdd', 'btnStEdit', 'btnStDel',
     'btnStUp', 'btnStDown', 'lstPriorities', 'btnPrAdd', 'btnPrEdit', 'btnPrDel', 'lstReferents', 'btnRfAdd', 'btnRfEdit', 'btnRfDel', 'btnRfUp', 'btnRfDown', 'lstProjects', 'btnPjAdd', 'btnPjEdit', 'btnPjDel', 'btnPjUp', 'btnPjDown', 'lstClients', 'btnClAdd', 'btnClEdit', 'btnClDel', 'btnClUp', 'btnClDown', 'sldPriority', 'sldDeadline', 'sldReminders', 'sldAge',
     'valPriority', 'valDeadline', 'valReminders', 'valAge', 'txtWeightSum', 'txtNoDue', 'txtAgeCap', 'txtUrgent2', 'txtParamsError', 'btnParamsSave', 'btnWeightsReset',
@@ -228,7 +230,7 @@ function Update-Stats {
 }
 
 function Refresh-Tasks {
-    if ($null -eq $script:Ui -or $script:View -eq 'settings') { return }
+    if ($null -eq $script:Ui -or $script:View -in 'settings', 'today') { return }   # no task table in these views
     $u = $script:Ui
     $st = Update-Stats
     $prevId = $(if ($u.grid.SelectedItem) { $u.grid.SelectedItem.Id } else { $null })
@@ -340,11 +342,14 @@ function Set-View {
     $u = $script:Ui
     $script:View = $Name; $script:Quick = ''; $script:ManualSort = $false
     $isSettings = ($Name -eq 'settings')
+    $isToday = ($Name -eq 'today')
+    $isTable = -not ($isSettings -or $isToday)   # views that show the task table
     $u.settingsView.Visibility = $(if ($isSettings) { 'Visible' } else { 'Collapsed' })
-    foreach ($c in $u.statsPanel, $u.filterPanel, $u.actionPanel, $u.tableCard) { $c.Visibility = $(if ($isSettings) { 'Collapsed' } else { 'Visible' }) }
-    if (-not $isSettings -and $Name -ne 'dashboard') { $u.statsPanel.Visibility = 'Collapsed' }
-    $u.btnNew.Visibility = $(if ($isSettings) { 'Collapsed' } else { 'Visible' })
-    $titles = @{ dashboard = 'Dashboard'; all = (T 'All tasks'); mine = (T 'My tasks'); byref = (T 'By owner'); byproject = (T 'By project'); byclient = (T 'By client'); done = (T 'Completed'); settings = (T 'Settings') }
+    $u.todayView.Visibility = $(if ($isToday) { 'Visible' } else { 'Collapsed' })
+    foreach ($c in $u.statsPanel, $u.filterPanel, $u.actionPanel, $u.tableCard) { $c.Visibility = $(if ($isTable) { 'Visible' } else { 'Collapsed' }) }
+    if ($isTable -and $Name -ne 'dashboard') { $u.statsPanel.Visibility = 'Collapsed' }
+    $u.btnNew.Visibility = $(if ($isTable) { 'Visible' } else { 'Collapsed' })
+    $titles = @{ dashboard = 'Dashboard'; today = (T "Today's to-dos"); all = (T 'All tasks'); mine = (T 'My tasks'); byref = (T 'By owner'); byproject = (T 'By project'); byclient = (T 'By client'); done = (T 'Completed'); settings = (T 'Settings') }
     $u.txtTitle.Text = $titles[$Name]
     # group header icon: shop for clients, folder for projects, person for owners
     $u.grid.Tag = $(if ($Name -eq 'byclient') { [string][char]0xE719 } elseif ($Name -eq 'byproject') { [string][char]0xE8B7 } else { [string][char]0xE77B })
@@ -355,6 +360,10 @@ function Set-View {
     if ($isSettings) {
         $u.txtSubtitle.Text = (T 'Customize statuses, priorities, calculation engine and backups')
         Load-SettingsView
+    } elseif ($isToday) {
+        $script:TodayMode = 'today'
+        [void](Invoke-TodayRoll)
+        Refresh-TodayView
     } else { Refresh-Tasks }
 }
 
@@ -364,7 +373,7 @@ function Update-Layout {
     $compact = ($w -lt 1020)
     $u.colSide.Width = New-Object System.Windows.GridLength($(if ($compact) { 74 } else { 236 }))
     $vis = $(if ($compact) { 'Collapsed' } else { 'Visible' })
-    foreach ($l in 'txtBrand', 'lblAbout', 'lblDonate', 'lblTheme', 'lblDashboard', 'lblAll', 'lblMine', 'lblByRef', 'lblByClient', 'lblByProject', 'lblDone', 'lblSettings') { $u[$l].Visibility = $vis }
+    foreach ($l in 'txtBrand', 'lblAbout', 'lblDonate', 'lblTheme', 'lblDashboard', 'lblToday', 'lblAll', 'lblMine', 'lblByRef', 'lblByClient', 'lblByProject', 'lblDone', 'lblSettings') { $u[$l].Visibility = $vis }
     # bottom buttons: in compact mode drop the horizontal padding so the 26px icon fits (and centres) in the narrow sidebar
     $pad = $(if ($compact) { New-Object System.Windows.Thickness(0, 8, 0, 8) } else { New-Object System.Windows.Thickness(14, 8, 14, 8) })
     foreach ($b in 'btnDonate', 'btnAbout', 'btnTheme') { $u[$b].Padding = $pad }
@@ -535,6 +544,169 @@ function Show-RowMenu {
     [void](& $add (T 'Duplicate') ([string][char]0xE8C8) 'dup')
     [void](& $add (T 'Delete') ([string][char]0xE74D) 'del')
     return $true
+}
+
+# ------------------------------------------------------------------ Today's to-dos
+
+$script:TodayMode = 'today'   # 'today' | 'archived' (the archive is reached from the Today page, it has no menu entry of its own)
+
+function New-TodayIconButton {
+    param([string]$Glyph, [string]$Tip, [string]$ItemId, [bool]$Danger = $false)
+    $b = New-Object System.Windows.Controls.Button
+    $b.Style = $script:Win.FindResource('GhostButton')
+    $b.Tag = $ItemId; $b.ToolTip = $Tip; $b.Padding = New-Object System.Windows.Thickness(9, 4, 9, 4); $b.Margin = New-Object System.Windows.Thickness(4, 0, 0, 0)
+    $g = New-Object System.Windows.Controls.TextBlock
+    $g.Text = $Glyph; $g.FontFamily = $script:Win.FindResource('IconFont')
+    if ($Danger) { $g.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'DangerBrush') }
+    $b.Content = $g
+    return $b
+}
+
+function Refresh-TodayView {
+    $u = $script:Ui; $s = $script:State.Settings
+    [void](Sync-TodayItems)
+    $archived = ($script:TodayMode -eq 'archived')
+    $items = @(Get-TodayItems $(if ($archived) { 'archived' } else { 'today' }))
+    $archivedCount = @(Get-TodayItems 'archived').Count
+    $u.todayBar.Visibility = $(if ($archived) { 'Collapsed' } else { 'Visible' })
+    $u.todayArchiveBar.Visibility = $(if ($archived) { 'Visible' } else { 'Collapsed' })
+    $u.lblTodayArchive.Text = $(if ($archivedCount -gt 0) { (T 'Archived ({0})' $archivedCount) } else { (T 'Archived') })
+    $u.btnTodayRestoreAll.IsEnabled = ($items.Count -gt 0); $u.btnTodayDeleteAll.IsEnabled = ($items.Count -gt 0)
+    $u.txtTitle.Text = $(if ($archived) { (T 'Archived to-dos') } else { (T "Today's to-dos") })
+    if ($archived) {
+        $u.txtSubtitle.Text = (T 'Not finished by midnight. Restore them to today or delete them.')
+    } else {
+        $doneCount = @($items | Where-Object { $_.Done }).Count
+        $u.txtSubtitle.Text = '{0} · {1}' -f (Format-AppDate (Get-Date) $s), (T '{0} to do, {1} done' ($items.Count - $doneCount) $doneCount)
+    }
+
+    $list = $u.todayList
+    $list.Children.Clear()
+    foreach ($r in $items) {
+        $row = New-Object System.Windows.Controls.DockPanel
+        $card = New-Object System.Windows.Controls.Border
+        $card.Padding = New-Object System.Windows.Thickness(10, 8, 6, 8)
+        $card.BorderThickness = New-Object System.Windows.Thickness(0, 0, 0, 1)
+        $card.SetResourceReference([System.Windows.Controls.Border]::BorderBrushProperty, 'LineBrush')
+        $card.Child = $row
+        $id = [string]$r.Item.id
+
+        if ($archived) {
+            $del = New-TodayIconButton ([string][char]0xE74D) (T 'Delete permanently') $id $true
+            $res = New-TodayIconButton ([string][char]0xE7A7) (T 'Restore to today') $id
+            [System.Windows.Controls.DockPanel]::SetDock($del, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($res, 'Right')
+            [void]$row.Children.Add($del); [void]$row.Children.Add($res)
+            On $res 'Click' { param($s, $e) [void](Restore-TodayItems @([string]$s.Tag)); Refresh-TodayView }
+            On $del 'Click' { param($s, $e) [void](Remove-ArchivedTodayItems @([string]$s.Tag)); Refresh-TodayView }
+        } else {
+            $rem = New-TodayIconButton ([string][char]0xE711) $(if ($r.Linked) { (T 'Remove from today (the to-do stays in its task)') } else { (T 'Delete') }) $id
+            [System.Windows.Controls.DockPanel]::SetDock($rem, 'Right')
+            [void]$row.Children.Add($rem)
+            On $rem 'Click' { param($s, $e) Remove-TodayItem ([string]$s.Tag); Refresh-TodayView }
+            # grip (drag to reorder) and the checkbox, on the left
+            $grip = New-Object System.Windows.Controls.TextBlock
+            $grip.Text = ([string][char]0x22EE) * 2; $grip.FontSize = 15; $grip.FontWeight = 'Bold'
+            $grip.Background = [System.Windows.Media.Brushes]::Transparent   # makes the whole grip clickable
+            $grip.Padding = New-Object System.Windows.Thickness(2, 1, 6, 1); $grip.Margin = New-Object System.Windows.Thickness(0, 0, 4, 0); $grip.VerticalAlignment = 'Center'
+            $grip.ToolTip = (T 'Drag to reorder')
+            $grip.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'MutedBrush')
+            [System.Windows.Controls.DockPanel]::SetDock($grip, 'Left')
+            [void]$row.Children.Add($grip)
+            $check = New-Object System.Windows.Controls.CheckBox
+            $check.Tag = $id; $check.IsChecked = $r.Done; $check.VerticalAlignment = 'Center'; $check.Margin = New-Object System.Windows.Thickness(0, 0, 4, 0)
+            [System.Windows.Controls.DockPanel]::SetDock($check, 'Left')
+            [void]$row.Children.Add($check)
+            On $check 'Click' { param($s, $e)
+                try { Set-TodayItemDone ([string]$s.Tag) ([bool]$s.IsChecked) } finally { Refresh-TodayView }
+            }
+            Register-RowDragReorder $grip $card $id 'nexora/today-todo'
+        }
+
+        $stack = New-Object System.Windows.Controls.StackPanel
+        $stack.VerticalAlignment = 'Center'
+        $label = New-Object System.Windows.Controls.TextBlock
+        $label.Text = $r.Text; $label.TextWrapping = 'Wrap'; $label.Tag = $id
+        if ($archived) { $label.Margin = New-Object System.Windows.Thickness(2, 1, 0, 0) }
+        else {
+            $label.ToolTip = (T 'Double-click to edit')
+            if ($r.Done) { $label.TextDecorations = [System.Windows.TextDecorations]::Strikethrough; $label.Opacity = 0.55 }
+            On $label 'MouseLeftButtonDown' { param($s, $e)
+                if ($e.ClickCount -eq 2) { Start-TodayEdit $s; $e.Handled = $true }
+            }
+        }
+        [void]$stack.Children.Add($label)
+        # source line: the task a linked to-do belongs to, and since when it is archived
+        $sub = @()
+        if ($r.Linked) { $sub += ('{0} · {1}' -f $r.Task.code, $r.Task.title) }
+        if ($archived) {
+            $at = ConvertTo-DateTimeValue $r.Item.archivedAt
+            if ($at) { $sub += (T 'archived on {0}' (Format-AppDate $at $s)) }
+        }
+        if ($sub.Count -gt 0) {
+            $src = New-Object System.Windows.Controls.TextBlock
+            $src.Text = ($sub -join '  ·  '); $src.Style = $script:Win.FindResource('Muted'); $src.FontSize = 11.5; $src.TextTrimming = 'CharacterEllipsis'
+            $src.Margin = New-Object System.Windows.Thickness(2, 1, 0, 0)
+            [void]$stack.Children.Add($src)
+        }
+        [void]$row.Children.Add($stack)
+        [void]$list.Children.Add($card)
+    }
+
+    $u.todayEmpty.Visibility = $(if ($items.Count -eq 0) { 'Visible' } else { 'Collapsed' })
+    if ($archived) {
+        $u.todayEmptyTitle.Text = (T 'No archived to-dos')
+        $u.todayEmptyText.Text = (T 'To-dos you did not finish by midnight will show up here.')
+    } else {
+        $u.todayEmptyTitle.Text = (T 'Nothing to do today')
+        $u.todayEmptyText.Text = (T 'Add a to-do above or pick some from your tasks. At midnight the unfinished ones move to Archived and the completed ones disappear.')
+    }
+}
+
+function Start-TodayEdit {
+    # double-click on the name of a Today item: edit it in place (a linked item renames the to-do in its task too)
+    param($Label)
+    Start-InlineEdit $Label ([string]$Label.Tag) { param($id, $text) Set-TodayItemText $id $text } { Refresh-TodayView }
+}
+
+function Add-TodayFromInput {
+    $u = $script:Ui
+    $text = $u.txtTodayNew.Text.Trim()
+    if ($text -eq '') { return }
+    [void](Add-TodayItem $text)
+    $u.txtTodayNew.Text = ''
+    Refresh-TodayView
+}
+
+function Invoke-TodayFromTasks {
+    $picked = Show-TodoPicker
+    if ($null -eq $picked -or @($picked).Count -eq 0) { return }
+    $count = Add-TodayLinkedItems $picked
+    Refresh-TodayView
+    Show-Toast (T '{0} to-dos added to today' $count)
+}
+
+function Register-TodayHandlers {
+    $u = $script:Ui
+    $script:RowDropHandlers['nexora/today-todo'] = { param($from, $to) Move-TodayItem $from $to; Refresh-TodayView }
+    On $u.txtTodayNew 'TextChanged' { param($s, $e) $script:Ui.todayHint.Visibility = $(if ($s.Text -eq '') { 'Visible' } else { 'Collapsed' }) }
+    On $u.txtTodayNew 'PreviewKeyDown' { param($s, $e) if ($e.Key -eq 'Return') { Add-TodayFromInput; $e.Handled = $true } }
+    On $u.btnTodayAdd 'Click' { param($s, $e) Add-TodayFromInput; [void]$script:Ui.txtTodayNew.Focus() }
+    On $u.btnTodayFromTasks 'Click' { param($s, $e) Invoke-TodayFromTasks }
+    On $u.btnTodayArchive 'Click' { param($s, $e) $script:TodayMode = 'archived'; Refresh-TodayView }
+    On $u.btnTodayBack 'Click' { param($s, $e) $script:TodayMode = 'today'; Refresh-TodayView }
+    On $u.btnTodayRestoreAll 'Click' { param($s, $e)
+        $n = Restore-TodayItems
+        $script:TodayMode = 'today'; Refresh-TodayView
+        Show-Toast (T '{0} to-dos restored to today' $n)
+    }
+    On $u.btnTodayDeleteAll 'Click' { param($s, $e)
+        $count = @(Get-TodayItems 'archived').Count
+        if ($count -eq 0) { return }
+        if (-not (Show-Message -Title (T 'Delete {0} archived to-dos?' $count) -Text (T 'They are deleted for good. A to-do that comes from a task stays in that task.') -Yes (T 'Delete') -No (T 'Cancel') -Danger -Icon 'warn')) { return }
+        [void](Remove-ArchivedTodayItems)
+        Refresh-TodayView
+        Show-Toast (T '{0} to-dos deleted' $count)
+    }
 }
 
 # ------------------------------------------------------------------ Settings
@@ -1209,7 +1381,12 @@ function Test-DayRollover {
     if ((Get-Date).Date -ne $script:State.LastScoreDay) {
         Write-Log 'New day: recalculating ranking'
         Update-AllScoresAndSave
-        if ($script:View -ne 'settings') { Refresh-Tasks }
+        if ($script:View -notin 'settings', 'today') { Refresh-Tasks }
+    }
+    # midnight: today's to-dos that are not done go to Archived, the done ones disappear
+    if (Invoke-TodayRoll) {
+        Write-Log "New day: today's to-dos rolled over"
+        if ($script:View -eq 'today') { Refresh-TodayView } elseif ($script:View -ne 'settings') { Refresh-Tasks }
     }
 }
 
@@ -1251,6 +1428,8 @@ function New-MainWindow {
 
     # navigation
     On $u.navDashboard 'Checked' { param($s, $e) Set-View 'dashboard' }
+    On $u.navToday 'Checked' { param($s, $e) Set-View 'today' }
+    Register-TodayHandlers
     On $u.navAll 'Checked' { param($s, $e) Set-View 'all' }
     On $u.navMine 'Checked' { param($s, $e) Set-View 'mine' }
     On $u.navByRef 'Checked' { param($s, $e) Set-View 'byref' }
@@ -1353,7 +1532,7 @@ function New-MainWindow {
     On $w 'PreviewKeyDown' { param($s, $e)
         $ctrl = [System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control
         if ($ctrl -and $e.Key -eq 'N' -and $script:View -ne 'settings') { Invoke-NewTask; $e.Handled = $true }
-        elseif ($ctrl -and $e.Key -eq 'F' -and $script:View -ne 'settings') { $script:Ui.txtSearch.Focus(); $e.Handled = $true }
+        elseif ($ctrl -and $e.Key -eq 'F' -and $script:View -notin 'settings', 'today') { $script:Ui.txtSearch.Focus(); $e.Handled = $true }
         elseif ($e.Key -eq 'F5') { Test-DayRollover; Refresh-All; $e.Handled = $true }
     }
 

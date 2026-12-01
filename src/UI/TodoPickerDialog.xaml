@@ -1,0 +1,37 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add from tasks" Width="640" Height="620" MinWidth="460" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="24,20,24,18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel>
+      <TextBlock Text="Add from tasks" FontSize="19" FontWeight="SemiBold"/>
+      <TextBlock Text="Tick the to-dos to add to today. They stay in their task and stay linked: completing one here completes it there too." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,14"/>
+    </StackPanel>
+
+    <Grid Grid.Row="1" Margin="0,0,0,10">
+      <TextBox x:Name="pickSearch" Padding="34,8,10,8"/>
+      <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      <TextBlock x:Name="pickSearchHint" Text="Search task code, task title or to-do…" Style="{StaticResource Muted}" Margin="34,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+    </Grid>
+
+    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0" ClipToBounds="True">
+      <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="pickList" Margin="14,10,14,12"/></ScrollViewer>
+        <TextBlock x:Name="pickEmpty" Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" Visibility="Collapsed" IsHitTestVisible="False"/>
+      </Grid>
+    </Border>
+
+    <DockPanel Grid.Row="3" Margin="0,16,0,0" LastChildFill="False">
+      <TextBlock x:Name="pickCount" DockPanel.Dock="Left" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+      <Button x:Name="pickAdd" DockPanel.Dock="Right" Content="Add selected" Style="{StaticResource PrimaryButton}" MinWidth="130"/>
+      <Button x:Name="pickCancel" DockPanel.Dock="Right" Content="Cancel" Margin="0,0,8,0" MinWidth="90"/>
+    </DockPanel>
+  </Grid>
+</Window>
