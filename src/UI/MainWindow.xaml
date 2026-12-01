@@ -1,7 +1,7 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NEXORA" Width="1700" Height="820" MinWidth="780" MinHeight="540"
-        WindowStartupLocation="CenterScreen" SnapsToDevicePixels="True">
+        WindowState="Maximized" WindowStartupLocation="CenterScreen" SnapsToDevicePixels="True">
   <Grid>
     <Grid>
       <Grid.ColumnDefinitions>
