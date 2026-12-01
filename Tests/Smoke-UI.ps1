@@ -119,7 +119,7 @@ $w.Height = 820
 $u = $script:Ui
 $steps = New-Object System.Collections.Generic.Queue[scriptblock]
 $steps.Enqueue({
-    Check 'larghezza iniziale include la colonna di selezione' ($defaultWindowWidth -eq 1560) "larghezza=$defaultWindowWidth"
+    Check 'larghezza iniziale include la colonna di selezione' ($defaultWindowWidth -eq 1700) "larghezza=$defaultWindowWidth"
     $rows = @($u.grid.ItemsSource)
     Check 'dashboard: solo task aperti' ($rows.Count -eq 7) "righe=$($rows.Count)"
     $scores = @($u.grid.Items | ForEach-Object { $_.ScoreValue })

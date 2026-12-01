@@ -17,7 +17,7 @@ $script:ReplacingMainWindow = $false
 $script:MainNames = @(
     'colSide', 'txtBrand', 'btnTheme', 'lblTheme', 'btnAbout', 'lblAbout', 'btnDonate', 'lblDonate', 'navDashboard', 'navAll', 'navMine', 'navByRef', 'navByClient', 'navByProject', 'navDone', 'navSettings',
     'lblDashboard', 'lblAll', 'lblMine', 'lblByRef', 'lblByClient', 'lblByProject', 'lblDone', 'lblSettings', 'btnNew', 'txtTitle', 'txtSubtitle', 'statsPanel',
-    'cardOpen', 'cardUrgent', 'cardOverdue', 'cardDone', 'txtOpen', 'txtUrgent', 'txtOverdue', 'txtDone', 'filterPanel', 'txtSearch', 'searchHint',
+    'cardOpen', 'cardUrgent', 'cardOverdue', 'cardDone', 'txtOpen', 'txtUrgent', 'txtOverdue', 'txtDone', 'filterPanel', 'actionPanel', 'txtSearch', 'searchHint',
     'cmbStatus', 'cmbPriority', 'cmbClient', 'cmbProject', 'cmbReferent', 'btnClear', 'btnEdit', 'btnReminder', 'btnComplete', 'btnDuplicate', 'btnDelete', 'tableCard', 'txtInfo', 'grid',
     'emptyState', 'emptyIcon', 'emptyTitle', 'emptyText', 'btnEmptyNew', 'settingsView', 'lstStatuses', 'btnStAdd', 'btnStEdit', 'btnStDel',
     'btnStUp', 'btnStDown', 'lstPriorities', 'btnPrAdd', 'btnPrEdit', 'btnPrDel', 'lstReferents', 'btnRfAdd', 'btnRfEdit', 'btnRfDel', 'btnRfUp', 'btnRfDown', 'lstProjects', 'btnPjAdd', 'btnPjEdit', 'btnPjDel', 'btnPjUp', 'btnPjDown', 'lstClients', 'btnClAdd', 'btnClEdit', 'btnClDel', 'btnClUp', 'btnClDown', 'sldPriority', 'sldDeadline', 'sldReminders', 'sldAge',
@@ -322,7 +322,7 @@ function Set-View {
     $script:View = $Name; $script:Quick = ''; $script:ManualSort = $false
     $isSettings = ($Name -eq 'settings')
     $u.settingsView.Visibility = $(if ($isSettings) { 'Visible' } else { 'Collapsed' })
-    foreach ($c in $u.statsPanel, $u.filterPanel, $u.tableCard) { $c.Visibility = $(if ($isSettings) { 'Collapsed' } else { 'Visible' }) }
+    foreach ($c in $u.statsPanel, $u.filterPanel, $u.actionPanel, $u.tableCard) { $c.Visibility = $(if ($isSettings) { 'Collapsed' } else { 'Visible' }) }
     if (-not $isSettings -and $Name -ne 'dashboard') { $u.statsPanel.Visibility = 'Collapsed' }
     $u.btnNew.Visibility = $(if ($isSettings) { 'Collapsed' } else { 'Visible' })
     $titles = @{ dashboard = 'Dashboard'; all = (T 'All tasks'); mine = (T 'My tasks'); byref = (T 'By owner'); byproject = (T 'By project'); byclient = (T 'By client'); done = (T 'Completed'); settings = (T 'Settings') }
