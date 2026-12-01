@@ -242,7 +242,7 @@ function Get-MergedAppDataState {
     foreach ($task in $script:State.Tasks) {
         $sourceRawTasks.Add([pscustomobject]@{
             id = $task.id; code = $task.code; title = $task.title; description = $task.description
-            referent = $task.referent; project = $task.project; client = $task.client; link = $task.link; statusId = $statusIds[[string]$task.statusId]
+            referent = $task.referent; project = $task.project; client = $task.client; link = $task.link; todos = $task.todos; statusId = $statusIds[[string]$task.statusId]
             priorityId = $priorityIds[[string]$task.priorityId]; createdAt = $task.createdAt
             updatedAt = $task.updatedAt; dueDate = $task.dueDate; reminders = $task.reminders
             lastReminderAt = $task.lastReminderAt; completedAt = $task.completedAt

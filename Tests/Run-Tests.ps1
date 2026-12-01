@@ -438,6 +438,71 @@ Test-Case 'bulk Reminder logs one reminder per open task, skips closed ones and 
     Assert-Eq ([int](Get-TaskById $a.id).reminders) 1 'a failed bulk call changed a task'
 }
 
+Write-Host 'To-do list' -ForegroundColor Yellow
+Test-Case 'a task without to-dos has an empty list and counts 0/0' {
+    $t = Add-AppTask (New-In 'TD-1' 'senza todo')
+    $c = Get-TodoCounts (Get-TaskById $t.id)
+    Assert-Eq $c.Total 0; Assert-Eq $c.Done 0
+    Assert-Eq @((Get-TaskById $t.id).todos).Count 0 'a new task must start with no to-dos'
+}
+Test-Case 'to-dos are trimmed, blank ones dropped, ids made unique, and counted' {
+    $in = New-In 'TD-2' 'con todo'
+    $in.Todos = @([pscustomobject]@{ id = ''; text = '  uno  '; done = $false }, [pscustomobject]@{ id = 'x'; text = 'due'; done = $true },
+                  [pscustomobject]@{ id = 'x'; text = 'tre'; done = 'true' }, [pscustomobject]@{ id = 'y'; text = '   '; done = $false })
+    $t = Add-AppTask $in
+    $list = @((Get-TaskById $t.id).todos)
+    Assert-Eq $list.Count 3 'the blank to-do must be dropped'
+    Assert-Eq $list[0].text 'uno' 'text not trimmed'
+    Assert-Eq @($list.id | Select-Object -Unique).Count 3 'ids must be unique'
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Done 2 'done flags (bool and "true" text) not read'
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Total 3
+}
+Test-Case 'editing a task keeps the to-dos unless the input has Todos; a status change keeps them too' {
+    $in = New-In 'TD-3' 'modifica'; $in.Todos = @([pscustomobject]@{ id = 'a'; text = 'uno'; done = $false })
+    $t = Add-AppTask $in
+    $edit = New-In 'TD-3' 'modifica titolo'
+    $null = Update-AppTask $t.id $edit
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Total 1 'an input without Todos cleared the to-dos'
+    $null = Set-AppTaskStatus $t.id 'waiting'
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Total 1 'a status change cleared the to-dos'
+    $edit.Todos = @([pscustomobject]@{ id = 'a'; text = 'uno'; done = $true }, [pscustomobject]@{ id = 'b'; text = 'due'; done = $false })
+    $null = Update-AppTask $t.id $edit
+    $c = Get-TodoCounts (Get-TaskById $t.id)
+    Assert-Eq $c.Total 2; Assert-Eq $c.Done 1
+    Assert-True ($script:State.History | Where-Object { $_.taskId -eq $t.id -and $_.text -like '*1/2*' }) 'to-do change not logged in history'
+    $edit.Todos = @()
+    $null = Update-AppTask $t.id $edit
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Total 0 'an empty Todos list must clear them'
+}
+Test-Case 'to-do limits are enforced' {
+    $in = New-In 'TD-4' 'limiti'
+    $in.Todos = @(1..($script:TodoMaxItems + 1) | ForEach-Object { [pscustomobject]@{ id = "i$_"; text = "voce $_"; done = $false } })
+    Assert-Throws { Add-AppTask $in } 'too many to-dos accepted'
+    $in.Todos = @([pscustomobject]@{ id = 'l'; text = ('x' * ($script:TodoMaxLength + 1)); done = $false })
+    Assert-Throws { Add-AppTask $in } 'an over-long to-do accepted'
+}
+Test-Case 'duplicating a task copies the to-do texts, all unchecked' {
+    $in = New-In 'TD-5' 'origine'; $in.Todos = @([pscustomobject]@{ id = 'a'; text = 'uno'; done = $true }, [pscustomobject]@{ id = 'b'; text = 'due'; done = $true })
+    $t = Add-AppTask $in
+    $c = Copy-AppTask $t.id
+    $copy = Get-TaskById $c.id
+    Assert-Eq (Get-TodoCounts $copy).Total 2; Assert-Eq (Get-TodoCounts $copy).Done 0 'the copy must start unchecked'
+    Assert-Eq (Get-TodoCounts (Get-TaskById $t.id)).Done 2 'the original changed'
+}
+Test-Case 'to-dos survive a save and reload, and old files without them load cleanly' {
+    $in = New-In 'TD-6' 'disco'; $in.Todos = @([pscustomobject]@{ id = 'a'; text = 'uno'; done = $true }, [pscustomobject]@{ id = 'b'; text = 'due'; done = $false })
+    $t = Add-AppTask $in
+    $one = Add-AppTask (New-In 'TD-7' 'una sola'); $null = Update-AppTask $one.id ((New-In 'TD-7' 'una sola') + @{ Todos = @([pscustomobject]@{ id = 'z'; text = 'solo'; done = $false }) })
+    $null = Reload-AppState
+    $c = Get-TodoCounts (Get-TaskById $t.id)
+    Assert-Eq $c.Total 2; Assert-Eq $c.Done 1
+    Assert-Eq @((Get-TaskById $one.id).todos).Count 1 'a single to-do must stay a list after reload'
+    $legacy = ConvertFrom-Json '[{"id":"o1","code":"OLD-1","title":"vecchio","statusId":"todo","priorityId":"high","createdAt":"2026-01-01T10:00:00","updatedAt":"2026-01-01T10:00:00"}]'
+    $fixed = Repair-Tasks $legacy $script:State.Settings
+    Assert-Eq @($fixed[0].todos).Count 0 'a task from an old file must have an empty to-do list'
+    Assert-Eq (Get-TodoCounts $fixed[0]).Total 0
+}
+
 Write-Host 'Custom owners' -ForegroundColor Yellow
 Test-Case 'create, rename and reorder owner' {
     $r = Add-Referent 'Mario Rossi'

@@ -343,6 +343,15 @@ $steps.Enqueue({
     Check 'sollecito dal dettaglio aggiorna contatore' ($script:Td.N.txtRemCount.Text -ne '0') $script:Td.N.txtRemCount.Text
     $script:Td.N.txtTitle.Text = 'Titolo modificato dal test'
     $script:Td.N.txtLink.Text = 'https://example.test/edited'
+    # to-dos from the dialog: add two, check the first
+    $script:Td.N.txtTodoNew.Text = 'Primo passo'; Add-TodoFromInput
+    $script:Td.N.txtTodoNew.Text = 'Secondo passo'; Add-TodoFromInput
+    Check 'dialogo: due to-do aggiunti e contatore 0/2' ($script:Td.N.todoList.Children.Count -eq 2 -and $script:Td.N.txtTodoCount.Text -eq '0/2') $script:Td.N.txtTodoCount.Text
+    $todoCheck = $script:Td.N.todoList.Children[0].Children[1]
+    $todoCheck.IsChecked = $true
+    $todoCheck.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check 'dialogo: spuntare un to-do aggiorna il contatore a 1/2' ($script:Td.N.txtTodoCount.Text -eq '1/2') $script:Td.N.txtTodoCount.Text
+    $script:Td.N.txtTodoNew.Text = 'Terzo non aggiunto'   # typed but not added: Save must keep it
     $script:Td.N.txtDue.Text = 'data-sbagliata'
     Save-TaskDialog
     Check 'validazione data errata nel dialogo' ($script:Td.N.txtError.Visibility -eq 'Visible') $script:Td.N.txtError.Text
@@ -353,7 +362,14 @@ $steps.Enqueue({
     $t = $script:State.Tasks | Where-Object { $_.title -eq 'Titolo modificato dal test' }
     Check 'modifica dal dialogo salvata' ($null -ne $t)
     Check 'link modificato dal dialogo salvato' ($t.link -eq 'https://example.test/edited') $t.link
+    $tc = Get-TodoCounts $t
+    Check 'to-do salvati dal dialogo (compreso quello digitato e non aggiunto)' ($tc.Total -eq 3 -and $tc.Done -eq 1) "$($tc.Done)/$($tc.Total)"
     Refresh-All
+    $todoRow = $script:Ui.grid.Items | Where-Object { $_.Id -eq $t.id } | Select-Object -First 1
+    $plainRow = $script:Ui.grid.Items | Where-Object { $_.Id -ne $t.id } | Select-Object -First 1
+    Check 'colonna TO-DO: mostra N/M quando ci sono to-do' ($null -ne $todoRow -and $todoRow.TodoText -eq '1/3') "testo=$($todoRow.TodoText)"
+    Check 'colonna TO-DO: mostra il trattino dei Reminders (non 0/0) senza to-do' ($null -ne $plainRow -and $plainRow.TodoText -eq '—') "testo=$($plainRow.TodoText)" "testo=$($plainRow.TodoText)"
+    Check 'colonna TO-DO presente e visibile' ($script:Ui.grid.Columns[$script:ColTodo].Header -eq 'TO-DO' -and $script:Ui.grid.Columns[$script:ColTodo].Visibility -eq 'Visible')
     $script:dlg = Show-TaskDialog -NoModal
     $script:dlg.UpdateLayout()
     Check 'dialogo di creazione usa altezza estesa' ([math]::Abs($script:dlg.ActualHeight - $script:dlg.Height) -lt 1) "altezza=$($script:dlg.ActualHeight)"
@@ -361,6 +377,12 @@ $steps.Enqueue({
 $steps.Enqueue({
     ShotWin $script:dlg '05-new-task-dark'
     $n = $script:Td.N
+    # the to-do placeholder must start exactly where the typed text (and the caret) starts
+    $n.txtTodoNew.UpdateLayout()
+    $todoGrid = $n.todoHint.Parent   # the hint is a sibling of the text box: compare both in the parent's coordinates
+    $caretX = $n.txtTodoNew.TransformToAncestor($todoGrid).Transform($n.txtTodoNew.GetRectFromCharacterIndex(0).TopLeft).X
+    $hintX = $n.todoHint.TransformToAncestor($todoGrid).Transform([System.Windows.Point]::new(0, 0)).X
+    Check 'segnaposto To-do allineato al cursore' ([math]::Abs($caretX - $hintX) -le 1.0) "cursore=$caretX segnaposto=$hintX"
     # the due-date calendar must be large enough to read comfortably (it used to be the tiny default size)
     $n.calPopup.IsOpen = $true; $n.calendar.UpdateLayout()
     ShotWin $n.calendar.Parent '05c-calendar-dark'   # the popup card (dark background) around the calendar

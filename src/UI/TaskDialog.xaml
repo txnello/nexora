@@ -115,8 +115,29 @@
           </StackPanel>
         </Grid>
 
-        <TextBlock x:Name="txtMeta" Style="{StaticResource Muted}" FontSize="12" Margin="2,18,0,0" TextWrapping="Wrap"/>
+        <!-- validation message: kept above the to-do list so it stays visible without scrolling -->
         <TextBlock x:Name="txtError" Foreground="{DynamicResource DangerBrush}" Margin="2,12,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+        <Grid Margin="2,18,0,5">
+          <TextBlock Text="To-do" Style="{StaticResource FieldLabel}" Margin="0"/>
+          <TextBlock x:Name="txtTodoCount" Style="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right"/>
+        </Grid>
+        <Border Style="{StaticResource Card}" Padding="12,10">
+          <StackPanel>
+            <StackPanel x:Name="todoList"/>
+            <TextBlock x:Name="txtTodoEmpty" Text="No to-dos yet. Add the first step below." Style="{StaticResource Muted}" FontSize="12" Margin="2,0,0,4"/>
+            <Grid Margin="0,6,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="txtTodoNew" MaxLength="200"/>
+              <TextBlock x:Name="todoHint" Text="Add a to-do and press Enter…" Style="{StaticResource Muted}" Margin="23,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <Button x:Name="btnTodoAdd" Grid.Column="1" Margin="8,0,0,0" ToolTip="Add the to-do">
+                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" Margin="0,1,7,0"/><TextBlock Text="Add"/></StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="txtMeta" Style="{StaticResource Muted}" FontSize="12" Margin="2,18,0,0" TextWrapping="Wrap"/>
       </StackPanel>
     </ScrollViewer>
 

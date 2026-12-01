@@ -32,6 +32,45 @@ function Test-TaskLink {
     return (($uri.Scheme -in @('http', 'https')) -and -not [string]::IsNullOrWhiteSpace($uri.Host))
 }
 
+# To-dos: small checklist stored on the task as todos = [ { id, text, done } ]. A task without the field has no to-dos.
+$script:TodoMaxItems = 100
+$script:TodoMaxLength = 200
+
+function ConvertTo-TodoList {
+    # Normalizes raw to-do items (from tasks.json or from the task dialog) into an array of {id, text, done}:
+    # blank texts are dropped, text is trimmed and capped, ids are made unique, the list is capped. Never returns $null.
+    param($Raw)
+    $out = New-Object 'System.Collections.Generic.List[psobject]'
+    $seen = @{}
+    foreach ($x in @($Raw)) {
+        if ($null -eq $x -or $x -isnot [System.Management.Automation.PSCustomObject]) { continue }
+        $text = ([string](Get-Prop $x 'text' '')).Trim()
+        if ($text -eq '') { continue }
+        if ($text.Length -gt $script:TodoMaxLength) { $text = $text.Substring(0, $script:TodoMaxLength) }
+        $id = [string](Get-Prop $x 'id' ''); if ($id -eq '' -or $seen.ContainsKey($id)) { $id = New-Id }
+        $seen[$id] = $true
+        $done = $false
+        $rawDone = Get-Prop $x 'done' $false
+        if ($rawDone -is [bool]) { $done = $rawDone } else { [void][bool]::TryParse([string]$rawDone, [ref]$done) }
+        $out.Add([pscustomobject]@{ id = $id; text = $text; done = $done })
+        if ($out.Count -ge $script:TodoMaxItems) { break }
+    }
+    return , $out.ToArray()
+}
+
+function Get-TodoCounts {
+    # Done / total to-dos of a task (0/0 when it has none)
+    param($Task)
+    $items = @(Get-Prop $Task 'todos' $null)
+    $done = @($items | Where-Object { $_ -and $_.done }).Count
+    return [pscustomobject]@{ Done = $done; Total = @($items | Where-Object { $_ }).Count }
+}
+
+function Get-TodoSignature {
+    param($Items)
+    return ((@($Items) | ForEach-Object { '{0}|{1}|{2}' -f $_.id, [int][bool]$_.done, $_.text }) -join "`n")
+}
+
 function Repair-Tasks {
     param($Raw, $Settings)
     $list = New-Object 'System.Collections.Generic.List[psobject]'
@@ -57,6 +96,7 @@ function Repair-Tasks {
         $rem = 0; [void][int]::TryParse([string](Get-Prop $r 'reminders' 0), [ref]$rem); if ($rem -lt 0) { $rem = 0 }
         $link = ([string](Get-Prop $r 'link' '')).Trim()
         if (-not (Test-TaskLink $link)) { $link = '' }
+        $todos = ConvertTo-TodoList (Get-Prop $r 'todos' $null)
         $list.Add([pscustomobject]@{
             id             = $id
             code           = $code
@@ -66,6 +106,7 @@ function Repair-Tasks {
             project        = ([string](Get-Prop $r 'project' '')).Trim()
             client         = ([string](Get-Prop $r 'client' '')).Trim()
             link           = $link
+            todos          = $todos
             statusId       = $stId
             priorityId     = $prId
             createdAt      = $created
@@ -241,6 +282,11 @@ function Test-TaskInput {
     if (([string]$In.Client).Trim().Length -gt 80) { $err.Add((T 'The client cannot exceed 80 characters.')) }
     if (([string]$In.Description).Length -gt 10000) { $err.Add((T 'The description is too long (max 10000 characters).')) }
     if (-not (Test-TaskLink ([string]$In.Link))) { $err.Add((T 'The link must be an absolute HTTP or HTTPS URL no longer than 2048 characters.')) }
+    if ($In.ContainsKey('Todos')) {
+        $todoItems = @($In.Todos | Where-Object { $null -ne $_ })
+        if ($todoItems.Count -gt $script:TodoMaxItems) { $err.Add((T 'A task can have at most {0} to-dos.' $script:TodoMaxItems)) }
+        if ($todoItems | Where-Object { ([string]$_.text).Trim().Length -gt $script:TodoMaxLength }) { $err.Add((T 'A to-do cannot exceed {0} characters.' $script:TodoMaxLength)) }
+    }
     if (-not (Get-StatusById $In.StatusId)) { $err.Add((T 'Select a valid status.')) }
     if (-not (Get-PriorityById $In.PriorityId)) { $err.Add((T 'Select a valid priority level.')) }
     return , $err
@@ -265,12 +311,15 @@ function Add-AppTask {
     if ($errs.Count -gt 0) { throw ($errs -join "`n") }
     $now = Format-IsoDateTime (Get-Date)
     $closed = Test-StatusClosed $In.StatusId $script:State.Settings.statuses
+    $todos = @()
+    if ($In.ContainsKey('Todos')) { $todos = ConvertTo-TodoList $In.Todos }
     $t = [pscustomobject]@{
         id = New-Id; code = ([string]$In.Code).Trim(); title = ([string]$In.Title).Trim()
         description = [string]$In.Description; referent = ([string]$In.Referent).Trim()
         project = ([string]$In.Project).Trim()
         client = ([string]$In.Client).Trim()
         link = ([string]$In.Link).Trim()
+        todos = $todos
         statusId = $In.StatusId; priorityId = $In.PriorityId
         createdAt = $now; updatedAt = $now; dueDate = (Format-IsoDate $In.DueDate)
         reminders = 0; lastReminderAt = $null
@@ -295,6 +344,9 @@ function Update-AppTask {
     if ($errs.Count -gt 0) { throw ($errs -join "`n") }
     $s = $script:State.Settings
     $changes = New-Object 'System.Collections.Generic.List[string]'
+    # an input without 'Todos' (older callers, status changes) must NOT clear the task's to-dos
+    $newTodos = ConvertTo-TodoList (Get-Prop $t 'todos' $null)
+    if ($In.ContainsKey('Todos')) { $newTodos = ConvertTo-TodoList $In.Todos }
     $new = @{
         code = ([string]$In.Code).Trim(); title = ([string]$In.Title).Trim()
         description = [string]$In.Description; referent = ([string]$In.Referent).Trim()
@@ -308,6 +360,11 @@ function Update-AppTask {
     if ($t.title -ne $new.title) { $changes.Add((T 'Title changed')) }
     if ($t.description -ne $new.description) { $changes.Add((T 'Description changed')) }
     if ($t.link -ne $new.link) { $changes.Add((T 'Link changed')) }
+    $todosChanged = ((Get-TodoSignature (Get-Prop $t 'todos' $null)) -ne (Get-TodoSignature $newTodos))
+    if ($todosChanged) {
+        $doneCount = @($newTodos | Where-Object { $_.done }).Count
+        $changes.Add((T 'To-do list changed ({0}/{1} done)' $doneCount $newTodos.Count))
+    }
     if ($t.referent -ne $new.referent) { $changes.Add((T 'Owner: "{0}" -> "{1}"' $t.referent $new.referent)) }
     if (([string]$t.client) -ne $new.client) { $changes.Add((T 'Client: "{0}" -> "{1}"' ([string]$t.client) $new.client)) }
     if (([string]$t.project) -ne $new.project) { $changes.Add((T 'Project: "{0}" -> "{1}"' ([string]$t.project) $new.project)) }
@@ -325,6 +382,7 @@ function Update-AppTask {
     $t.code = $new.code; $t.title = $new.title; $t.description = $new.description; $t.referent = $new.referent; $t.link = $new.link
     # tasks loaded through Repair-Tasks always have 'project'; Add-Member only guards objects built by hand
     if ($null -eq $t.PSObject.Properties['project']) { $t | Add-Member -NotePropertyName project -NotePropertyValue $new.project } else { $t.project = $new.project }
+    if ($null -eq $t.PSObject.Properties['todos']) { $t | Add-Member -NotePropertyName todos -NotePropertyValue $newTodos } else { $t.todos = $newTodos }
     if ($null -eq $t.PSObject.Properties['client']) { $t | Add-Member -NotePropertyName client -NotePropertyValue $new.client } else { $t.client = $new.client }
     $t.statusId = $new.statusId; $t.priorityId = $new.priorityId; $t.dueDate = $new.dueDate
     $now = Format-IsoDateTime (Get-Date)
@@ -425,6 +483,8 @@ function Copy-AppTask {
     $in = @{
         Code = Get-NextTaskCode; Title = (T '{0} (copy)' $t.title); Description = $t.description; Referent = $t.referent; Project = [string]$t.project; Client = [string]$t.client; Link = $t.link
         StatusId = $t.statusId; PriorityId = $t.priorityId; DueDate = (ConvertTo-DateTimeValue $t.dueDate)
+        # the copy keeps the to-do texts but starts with all of them unchecked
+        Todos = @(@(Get-Prop $t 'todos' $null) | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ id = New-Id; text = $_.text; done = $false } })
     }
     $copy = Add-AppTask $in
     Add-HistoryEntry $copy 'duplicato' (T 'Duplicated from {0}' $t.code)

@@ -223,7 +223,8 @@ function Show-TaskDialog {
     $w = Import-Xaml 'TaskDialog.xaml'
     $names = 'colSide', 'dlgTitle', 'txtCode', 'txtTitle', 'txtDesc', 'txtLink', 'cmbClient', 'cmbProject', 'cmbReferent', 'cmbStatus', 'cmbPriority', 'txtDue', 'dueHint',
         'btnCal', 'calPopup', 'calendar', 'btnToday', 'btnTomorrow', 'btnWeek', 'btnNoDue', 'txtMeta', 'txtError', 'taskFormScroll', 'sidePanel', 'txtScore', 'barScore',
-        'txtBreakdown', 'txtRemCount', 'txtRemLast', 'btnRemind', 'btnUnRemind', 'lstHistory', 'btnDelete', 'btnSave', 'btnCancel'
+        'txtBreakdown', 'txtRemCount', 'txtRemLast', 'btnRemind', 'btnUnRemind', 'lstHistory', 'btnDelete', 'btnSave', 'btnCancel',
+        'todoList', 'txtTodoCount', 'txtTodoEmpty', 'txtTodoNew', 'todoHint', 'btnTodoAdd'
     $n = Get-Named $w $names
     $st = $script:State.Settings
     $script:Td = @{ W = $w; N = $n; TaskId = $TaskId; Changed = $false }
@@ -235,6 +236,7 @@ function Show-TaskDialog {
     $script:Td.LastStatusId = $null
     $script:Td.LastPriorityId = $null
     $script:Td.HandlingSelection = $false
+    $script:Td.Todos = New-Object 'System.Collections.Generic.List[psobject]'
 
     if ($TaskId) {
         $t = Get-TaskById $TaskId
@@ -249,6 +251,7 @@ function Show-TaskDialog {
         $script:Td.LastStatusId = $t.statusId
         $script:Td.LastPriorityId = $t.priorityId
         $n.txtDue.Text = $(if ($t.dueDate) { Format-AppDate $t.dueDate $st } else { '' })
+        foreach ($item in (ConvertTo-TodoList (Get-Prop $t 'todos' $null))) { $script:Td.Todos.Add([pscustomobject]@{ id = $item.id; text = $item.text; done = [bool]$item.done }) }
     } else {
         $d = Get-DefaultTaskInput
         $w.Title = 'Nuovo task'; $n.dlgTitle.Text = 'Nuovo task'
@@ -282,6 +285,13 @@ function Show-TaskDialog {
     $n.dueHint.Visibility = $(if ($n.txtDue.Text -eq '') { 'Visible' } else { 'Collapsed' })
 
     Update-TaskDialogSide
+    Update-TodoEditor
+
+    On $n.txtTodoNew 'TextChanged' { param($s, $e) $script:Td.N.todoHint.Visibility = $(if ($s.Text -eq '') { 'Visible' } else { 'Collapsed' }) }
+    On $n.txtTodoNew 'PreviewKeyDown' { param($s, $e)
+        if ($e.Key -eq 'Return' -and -not ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) { Add-TodoFromInput; $e.Handled = $true }
+    }
+    On $n.btnTodoAdd 'Click' { param($s, $e) Add-TodoFromInput; $script:Td.N.txtTodoNew.Focus() | Out-Null }
 
     On $n.cmbStatus 'SelectionChanged' { param($s, $e)
         $td = $script:Td
@@ -457,6 +467,66 @@ function Show-TaskDialog {
     return $script:Td.Changed
 }
 
+function Update-TodoCount {
+    $td = $script:Td; $n = $td.N
+    $total = $td.Todos.Count
+    $done = @($td.Todos | Where-Object { $_.done }).Count
+    $n.txtTodoCount.Text = $(if ($total -gt 0) { '{0}/{1}' -f $done, $total } else { '—' })
+    $n.txtTodoEmpty.Visibility = $(if ($total -gt 0) { 'Collapsed' } else { 'Visible' })
+}
+
+function Update-TodoEditor {
+    # Rebuilds the to-do rows of the task dialog from $script:Td.Todos (checkbox with the text + remove button)
+    $td = $script:Td; $n = $td.N
+    $n.todoList.Children.Clear()
+    $icon = $script:Win.FindResource('IconFont')
+    foreach ($item in $td.Todos) {
+        $row = New-Object System.Windows.Controls.DockPanel
+        $row.Margin = New-Object System.Windows.Thickness(0, 0, 0, 4)
+        $remove = New-Object System.Windows.Controls.Button
+        $remove.Style = $script:Win.FindResource('GhostButton')
+        $remove.Tag = $item.id; $remove.ToolTip = (T 'Remove the to-do'); $remove.Padding = New-Object System.Windows.Thickness(8, 2, 8, 2)
+        $glyph = New-Object System.Windows.Controls.TextBlock
+        $glyph.Text = [string][char]0xE711; $glyph.FontFamily = $icon
+        $remove.Content = $glyph
+        [System.Windows.Controls.DockPanel]::SetDock($remove, 'Right')
+        $check = New-Object System.Windows.Controls.CheckBox
+        $check.Tag = $item.id; $check.VerticalAlignment = 'Center'; $check.IsChecked = [bool]$item.done
+        $label = New-Object System.Windows.Controls.TextBlock
+        $label.Text = [string]$item.text; $label.TextWrapping = 'Wrap'
+        Set-TodoLabelStyle $label ([bool]$item.done)
+        $check.Content = $label
+        [void]$row.Children.Add($remove); [void]$row.Children.Add($check)
+        [void]$n.todoList.Children.Add($row)
+        On $check 'Click' { param($s, $e)
+            $found = $script:Td.Todos | Where-Object { $_.id -eq $s.Tag } | Select-Object -First 1
+            if ($found) { $found.done = [bool]$s.IsChecked; Set-TodoLabelStyle $s.Content $found.done; Update-TodoCount }
+        }
+        On $remove 'Click' { param($s, $e)
+            $found = $script:Td.Todos | Where-Object { $_.id -eq $s.Tag } | Select-Object -First 1
+            if ($found) { [void]$script:Td.Todos.Remove($found); Update-TodoEditor }
+        }
+    }
+    Update-TodoCount
+}
+
+function Set-TodoLabelStyle {
+    param($Label, [bool]$Done)
+    # plain if/else: wrapping the collection in $(if ...) would make PowerShell enumerate it into single TextDecoration items
+    if ($Done) { $Label.TextDecorations = [System.Windows.TextDecorations]::Strikethrough; $Label.Opacity = 0.55 }
+    else { $Label.TextDecorations = $null; $Label.Opacity = 1.0 }
+}
+
+function Add-TodoFromInput {
+    $td = $script:Td; $n = $td.N
+    $text = $n.txtTodoNew.Text.Trim()
+    if ($text -eq '') { return }
+    if ($td.Todos.Count -ge $script:TodoMaxItems) { throw (T 'A task can have at most {0} to-dos.' $script:TodoMaxItems) }
+    $td.Todos.Add([pscustomobject]@{ id = (New-Id); text = $text; done = $false })
+    $n.txtTodoNew.Text = ''
+    Update-TodoEditor
+}
+
 function Save-TaskDialog {
     $td = $script:Td; $n = $td.N; $st = $script:State.Settings
     $n.txtError.Visibility = 'Collapsed'
@@ -470,7 +540,9 @@ function Save-TaskDialog {
                 throw "La scadenza non è una data valida. Formato atteso: $($st.dateFormat.Replace('yyyy','aaaa').Replace('dd','gg'))  (oppure usa il calendario)."
             }
         }
+        Add-TodoFromInput   # a to-do typed but not added yet is kept
         $in = @{
+            Todos = @($td.Todos.ToArray())
             Code = $n.txtCode.Text; Title = $n.txtTitle.Text; Description = $n.txtDesc.Text; Link = $n.txtLink.Text
             Referent = $(if ($n.cmbReferent.SelectedItem -and -not $n.cmbReferent.SelectedItem.IsCreateAction) { [string]$n.cmbReferent.SelectedItem.value } else { '' })
             Client = $(if ($n.cmbClient.SelectedItem -and -not $n.cmbClient.SelectedItem.IsCreateAction) { [string]$n.cmbClient.SelectedItem.value } else { '' })

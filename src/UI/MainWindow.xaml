@@ -265,6 +265,11 @@
                       </StackPanel>
                     </DataTemplate></DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
+                  <DataGridTemplateColumn x:Name="colTodo" Header="TO-DO" Width="80" MinWidth="80" SortMemberPath="TodoSort">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                      <TextBlock Text="{Binding TodoText}" ToolTip="{Binding TodoTip}" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
                   <DataGridTemplateColumn x:Name="colReminders" Header="REMINDERS" Width="88" MinWidth="88" SortMemberPath="Reminders">
                     <DataGridTemplateColumn.CellTemplate><DataTemplate>
                       <TextBlock Text="{Binding ReminderText}" ToolTip="{Binding ReminderTip}" Style="{StaticResource Muted}"/>

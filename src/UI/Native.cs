@@ -33,6 +33,9 @@ public class TaskRow
     public bool IsUrgent { get; set; }
     public bool IsClosed { get; set; }
     public int Reminders { get; set; }
+    public string TodoText { get; set; }
+    public string TodoTip { get; set; }
+    public double TodoSort { get; set; }
     public string ReminderText { get; set; }
     public string ReminderTip { get; set; }
     public double ScoreValue { get; set; }

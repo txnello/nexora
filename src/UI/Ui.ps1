@@ -28,7 +28,7 @@ $script:MainNames = @(
 
 # table columns (indices)
 $script:ColBulk = 0; $script:ColCode = 1; $script:ColTitle = 2; $script:ColClient = 3; $script:ColProject = 4; $script:ColReferent = 5; $script:ColStatus = 6
-$script:ColPriority = 7; $script:ColDue = 8; $script:ColReminders = 9; $script:ColScore = 10; $script:ColCompleted = 11; $script:ColLink = 12
+$script:ColPriority = 7; $script:ColDue = 8; $script:ColTodo = 9; $script:ColReminders = 10; $script:ColScore = 11; $script:ColCompleted = 12; $script:ColLink = 13
 
 # ------------------------------------------------------------------ Utilities
 
@@ -105,6 +105,15 @@ function New-TaskRow {
     $r.IsClosed = $closed
     $r.IsOverdue = (Test-TaskOverdue $t $s $ctx.Today)
     $r.IsUrgent = (Test-TaskUrgent $t $s)
+    $todo = Get-TodoCounts $t
+    if ($todo.Total -gt 0) {
+        $r.TodoText = ('{0}/{1}' -f $todo.Done, $todo.Total)
+        $r.TodoSort = [double]$todo.Done / [double]$todo.Total
+        $r.TodoTip = (T '{0} of {1} to-dos completed' $todo.Done $todo.Total)
+    } else {
+        $r.TodoText = '—'; $r.TodoSort = -1
+        $r.TodoTip = [NullString]::Value   # no to-dos: no tooltip (an empty one draws an empty box)
+    }
     $r.Reminders = [int]$t.reminders
     $r.ReminderText = $(if ($t.reminders -gt 0) { [string]$t.reminders } else { '—' })
     $last = ConvertTo-DateTimeValue $t.lastReminderAt
@@ -363,6 +372,7 @@ function Update-Layout {
     $cols[$script:ColClient].Visibility = $(if ($w -lt 1420 -or $script:View -eq 'byclient') { 'Collapsed' } else { 'Visible' })
     $cols[$script:ColProject].Visibility = $(if ($w -lt 1300 -or $script:View -eq 'byproject') { 'Collapsed' } else { 'Visible' })
     $cols[$script:ColReferent].Visibility = $(if ($w -lt 1180 -or $script:View -eq 'byref') { 'Collapsed' } else { 'Visible' })
+    $cols[$script:ColTodo].Visibility = $(if ($w -lt 1000) { 'Collapsed' } else { 'Visible' })
     $cols[$script:ColReminders].Visibility = $(if ($w -lt 1050) { 'Collapsed' } else { 'Visible' })
     $cols[$script:ColScore].Visibility = $(if ($script:View -eq 'done') { 'Collapsed' } else { 'Visible' })
     $cols[$script:ColCompleted].Visibility = $(if ($script:View -eq 'done') { 'Visible' } else { 'Collapsed' })
