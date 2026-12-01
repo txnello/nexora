@@ -277,14 +277,24 @@ function Update-ActionButtons {
     $bulkCount = @(Get-BulkSelectedTaskIds).Count
     $multiple = ($bulkCount -ge 2)
     $u.btnEdit.IsEnabled = $has
-    $u.btnReminder.IsEnabled = $has
+    $u.btnReminder.IsEnabled = ($has -or $multiple)
     $u.btnDuplicate.IsEnabled = ($has -or $multiple)
     $u.btnDelete.IsEnabled = ($has -or $multiple)
     $u.btnDuplicate.ToolTip = $(if ($multiple) { (T 'Duplicate checked tasks') } else { (T 'Duplicate the selected task') })
     $u.btnDelete.ToolTip = $(if ($multiple) { (T 'Delete checked tasks (Del)') } else { (T 'Delete the selected task (Del)') })
-    if ($has -and $u.grid.SelectedItem.IsClosed) { $u.btnReminder.IsEnabled = $false }
-    # "Complete" needs a selected task that is still open
-    $u.btnComplete.IsEnabled = ($has -and -not $u.grid.SelectedItem.IsClosed)
+    # "Reminder" and "Complete" need an open task: the selected one, or at least one open task among the checked ones
+    if ($multiple) {
+        $openChecked = @($u.grid.ItemsSource | Where-Object { $_.BulkSelected -and -not $_.IsClosed }).Count
+        $u.btnReminder.IsEnabled = ($openChecked -gt 0)
+        $u.btnComplete.IsEnabled = ($openChecked -gt 0)
+        $u.btnReminder.ToolTip = (T 'Log a reminder on the checked tasks')
+        $u.btnComplete.ToolTip = (T 'Mark the checked tasks as completed')
+    } else {
+        $u.btnReminder.IsEnabled = ($has -and -not $u.grid.SelectedItem.IsClosed)
+        $u.btnComplete.IsEnabled = ($has -and -not $u.grid.SelectedItem.IsClosed)
+        $u.btnReminder.ToolTip = (T 'Log a reminder on the selected task')
+        $u.btnComplete.ToolTip = (T 'Mark the selected task as completed')
+    }
 }
 
 function Update-FilterCombos {
@@ -415,6 +425,7 @@ function Invoke-DuplicateTask {
 
 function Invoke-Reminder {
     param([string]$Id)
+    if (Test-MultipleBulkSelection) { Invoke-BulkReminder; return }
     if (-not $Id) { return }
     $t = Add-TaskReminder $Id
     Refresh-Tasks
@@ -423,6 +434,7 @@ function Invoke-Reminder {
 
 function Invoke-CompleteTask {
     param([string]$Id)
+    if (Test-MultipleBulkSelection) { Invoke-BulkCompleteTasks; return }
     if (-not $Id) { return }
     $t = Complete-AppTask $Id
     Refresh-All
@@ -443,6 +455,30 @@ function Invoke-BulkDeleteTasks {
     $count = Remove-AppTasks $ids
     Refresh-All
     Show-Toast (T '{0} tasks deleted' $count)
+}
+
+function Invoke-BulkReminder {
+    $ids = @(Get-BulkSelectedTaskIds)
+    if ($ids.Count -lt 2) { return }
+    $logged = @(Add-TaskReminders $ids)
+    Refresh-Tasks
+    Show-Toast (Get-BulkResultText '{0} reminders logged' $logged.Count ($ids.Count - $logged.Count))
+}
+
+function Invoke-BulkCompleteTasks {
+    $ids = @(Get-BulkSelectedTaskIds)
+    if ($ids.Count -lt 2) { return }
+    $done = @(Complete-AppTasks $ids)
+    Refresh-All
+    Show-Toast (Get-BulkResultText '{0} tasks completed' $done.Count ($ids.Count - $done.Count))
+}
+
+function Get-BulkResultText {
+    # Toast text for a bulk action; $Skipped = checked tasks that were already closed
+    param([string]$Format, [int]$Count, [int]$Skipped)
+    $text = (T $Format $Count)
+    if ($Skipped -gt 0) { $text += ' ' + (T '({0} already closed, skipped)' $Skipped) }
+    return $text
 }
 
 function Invoke-BulkDuplicateTasks {

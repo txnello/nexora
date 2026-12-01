@@ -183,6 +183,21 @@ $steps.Enqueue({
         Set-Item Function:\Invoke-BulkDeleteTasks -Value $savedBulkDelete
     }
     Check 'i pulsanti Duplica ed Elimina normali agiscono sulle checkbox selezionate' ($script:SmokeBulkDuplicateIds.Count -eq 2 -and $script:SmokeBulkDeleteIds.Count -eq 2)
+    Check 'i tooltip indicano che Reminder/Complete agiscono sulle checkbox' ($u.btnReminder.ToolTip -eq 'Log a reminder on the checked tasks' -and $u.btnComplete.ToolTip -eq 'Mark the checked tasks as completed')
+    $savedBulkReminder = (Get-Command Invoke-BulkReminder).ScriptBlock
+    $savedBulkComplete = (Get-Command Invoke-BulkCompleteTasks).ScriptBlock
+    $script:SmokeBulkReminderIds = @()
+    $script:SmokeBulkCompleteIds = @()
+    try {
+        Set-Item Function:\Invoke-BulkReminder -Value { $script:SmokeBulkReminderIds = @(Get-BulkSelectedTaskIds) }
+        Set-Item Function:\Invoke-BulkCompleteTasks -Value { $script:SmokeBulkCompleteIds = @(Get-BulkSelectedTaskIds) }
+        $u.btnReminder.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+        $u.btnComplete.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    } finally {
+        Set-Item Function:\Invoke-BulkReminder -Value $savedBulkReminder
+        Set-Item Function:\Invoke-BulkCompleteTasks -Value $savedBulkComplete
+    }
+    Check 'i pulsanti Reminder e Complete normali agiscono sulle checkbox selezionate' ($script:SmokeBulkReminderIds.Count -eq 2 -and $script:SmokeBulkCompleteIds.Count -eq 2)
     $savedTaskDialog = (Get-Command Show-TaskDialog).ScriptBlock
     $script:SmokeEditedTaskId = ''
     try {

@@ -367,6 +367,24 @@ function Complete-AppTask {
     return Set-AppTaskStatus $Id $done.id
 }
 
+function Complete-AppTasks {
+    # Bulk "Complete": already closed tasks are skipped. Returns the tasks actually completed.
+    param([Parameter(Mandatory)][string[]]$Ids)
+    $uniqueIds = @($Ids | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
+    if ($uniqueIds.Count -lt 2) { throw (T 'Select at least two tasks.') }
+    foreach ($id in $uniqueIds) {
+        if ($null -eq (Get-TaskById $id)) { throw (T 'Task not found.') }
+    }
+    if ($null -eq (Get-DoneStatus)) { throw (T 'There is no «closed» status to complete tasks with. Mark a status as closed in Settings.') }
+    $done = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($id in $uniqueIds) {
+        $t = Get-TaskById $id
+        if (Test-StatusClosed $t.statusId $script:State.Settings.statuses) { continue }
+        $done.Add((Complete-AppTask $id))
+    }
+    return $done.ToArray()
+}
+
 function Remove-AppTask {
     param([string]$Id)
     $t = Get-TaskById $Id
@@ -441,6 +459,32 @@ function Add-TaskReminder {
     Update-AllScores -State $script:State
     Save-Tasks; Save-History
     return $t
+}
+
+function Add-TaskReminders {
+    # Bulk reminder: closed tasks are skipped. Returns the tasks that received a reminder.
+    param([Parameter(Mandatory)][string[]]$Ids)
+    $uniqueIds = @($Ids | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
+    if ($uniqueIds.Count -lt 2) { throw (T 'Select at least two tasks.') }
+    foreach ($id in $uniqueIds) {
+        if ($null -eq (Get-TaskById $id)) { throw (T 'Task not found.') }
+    }
+    $now = Format-IsoDateTime (Get-Date)
+    $logged = New-Object 'System.Collections.Generic.List[psobject]'
+    foreach ($id in $uniqueIds) {
+        $t = Get-TaskById $id
+        if (Test-StatusClosed $t.statusId $script:State.Settings.statuses) { continue }
+        $t.reminders = [int]$t.reminders + 1
+        $t.lastReminderAt = $now
+        $t.updatedAt = $now
+        Add-HistoryEntry $t 'sollecito' (T 'Reminder #{0} logged' $t.reminders)
+        $logged.Add($t)
+    }
+    if ($logged.Count -gt 0) {
+        Update-AllScores -State $script:State
+        Save-Tasks; Save-History
+    }
+    return $logged.ToArray()
 }
 
 function Undo-TaskReminder {

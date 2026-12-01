@@ -413,6 +413,31 @@ Test-Case 'Complete picks the default Done status, falls back to another closed 
     }
 }
 
+Write-Host 'Bulk Complete and Reminder' -ForegroundColor Yellow
+Test-Case 'bulk Complete closes every open task and skips the closed ones' {
+    $a = Add-AppTask (New-In 'BLK-1' 'bulk uno'); $b = Add-AppTask (New-In 'BLK-2' 'bulk due')
+    $c = Add-AppTask (New-In 'BLK-3' 'bulk chiuso' $null 'medium' 'done')
+    $done = @(Complete-AppTasks @($a.id, $b.id, $c.id))
+    Assert-Eq $done.Count 2 'only the two open tasks should be completed'
+    Assert-Eq (Get-TaskById $a.id).statusId 'done'
+    Assert-Eq (Get-TaskById $b.id).statusId 'done'
+    Assert-True ([bool](Get-TaskById $b.id).completedAt) 'completion date missing'
+    Assert-Throws { Complete-AppTasks @($a.id) } 'a single id must be refused'
+    Assert-Throws { Complete-AppTasks @($a.id, 'missing-id') } 'an unknown id must be refused'
+}
+Test-Case 'bulk Reminder logs one reminder per open task, skips closed ones and changes nothing on bad input' {
+    $a = Add-AppTask (New-In 'BLK-4' 'sollecito uno'); $b = Add-AppTask (New-In 'BLK-5' 'sollecito due')
+    $c = Add-AppTask (New-In 'BLK-6' 'sollecito chiuso' $null 'medium' 'done')
+    $logged = @(Add-TaskReminders @($a.id, $b.id, $c.id))
+    Assert-Eq $logged.Count 2 'only the two open tasks should get a reminder'
+    Assert-Eq ([int](Get-TaskById $a.id).reminders) 1
+    Assert-Eq ([int](Get-TaskById $b.id).reminders) 1
+    Assert-Eq ([int](Get-TaskById $c.id).reminders) 0 'a closed task received a reminder'
+    Assert-True ($script:State.History | Where-Object { $_.taskId -eq $b.id -and $_.type -eq 'sollecito' }) 'reminder not logged in history'
+    Assert-Throws { Add-TaskReminders @($a.id, 'missing-id') } 'an unknown id must be refused'
+    Assert-Eq ([int](Get-TaskById $a.id).reminders) 1 'a failed bulk call changed a task'
+}
+
 Write-Host 'Custom owners' -ForegroundColor Yellow
 Test-Case 'create, rename and reorder owner' {
     $r = Add-Referent 'Mario Rossi'
