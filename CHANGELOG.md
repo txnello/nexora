@@ -2,6 +2,29 @@
 
 All notable changes to NEXORA are listed here, newest first.
 
+## [1.0.8] - 2026-12-01
+
+### Added
+- **To-dos inside tasks:** every task can now have its own checklist. In the task dialog, below Due date and Priority, type a to-do and press Enter (or "Add"), tick it when it is done, remove it, drag it by its grip to change the order and double-click its name to edit it. Everything is saved together with the task when you press Save.
+- **TO-DO column:** the task tables show how many to-dos are completed out of the total ("2/5"), or "—" when a task has none, like the Reminders column. The column can be sorted and is hidden on narrow windows. Duplicating a task copies its to-dos, all unchecked.
+- **Today's to-dos:** a new page in the side menu for what you want to do today. Add your own to-dos, or pick existing to-dos from your tasks with "Add from tasks…" (only open to-dos of open tasks are offered, from any task).
+  - To-dos taken from a task stay in the task and stay linked to it: completing one in either place completes it in the other, and renaming it changes the name in both. Completing the task itself removes its to-dos from Today's to-dos and from the archive.
+  - At midnight the to-dos you completed disappear and the ones you did not finish move to **Archived**. Archived is reached from the "Archived" button of the same page (there is no second menu item). From there you can restore a to-do or all of them (they go back to today and are archived again at the next midnight) and delete one or all of them. Deleting an archived to-do that comes from a task never deletes it from the task, and completing it from the task removes it from Archived.
+  - Drag the grip to reorder the list, double-click a name to edit it.
+- **"Complete" and "Reminder" on several tasks:** with two or more rows ticked, both buttons (and the right-click commands) act on all the ticked tasks, like Duplicate and Delete. Tasks that are already completed are skipped and the message says how many.
+
+### Changed
+- The Dashboard now has separate rows for the filters and for the action buttons (Open, Reminder, Complete, Duplicate, Delete), so the buttons no longer climb into the filter row when the window is widened.
+- NEXORA opens maximized. When you restore the window it is 1700 px wide (it was 1560 px).
+
+### Fixed
+- With several rows ticked, "Complete" completed only one of them.
+
+### Data and compatibility
+- Data from earlier versions opens unchanged. Tasks without to-dos show "—" in the new column and Today's to-dos starts empty; no file is rewritten until you use the new features.
+- To-dos and Today's to-dos are stored in `tasks.json` (fields `todos` on each task and `today` next to the task list), so backups, exports and the data-folder merge include them. When two data folders are merged, both Today's lists are kept and linked to-dos follow the merged tasks.
+- Going back to 1.0.7 or earlier after using these features keeps your tasks, but those versions do not know the new fields and drop them the next time they save.
+
 ## [1.0.7] - 2026-11-26
 
 ### Added
