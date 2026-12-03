@@ -467,7 +467,7 @@ export class App {
       client: hasProp(input, 'Client') ? str(input.Client).trim() : str(task.client).trim(),
       statusId: input.StatusId, priorityId: input.PriorityId, dueDate: formatIsoDate(input.DueDate),
     };
-    // PowerShell -ne on strings ignores case: the same comparison is used on purpose (see docs/DECISIONS.md)
+    // PowerShell -ne on strings ignores case: the same comparison is used on purpose, so a case-only edit is ignored in both versions
     const ne = (a, b) => !eqi(str(a), str(b));
     if (ne(task.code, nw.code)) changes.push(t('Code: {0} -> {1}', task.code, nw.code));
     if (ne(task.title, nw.title)) changes.push(t('Title changed'));

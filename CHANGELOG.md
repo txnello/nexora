@@ -8,6 +8,7 @@ All notable changes to NEXORA are listed here, newest first.
 - **NEXORA for Electron:** the application is now also available as an Electron app with the same functions, the same graphics and the same data files as 1.0.8: dashboard, All tasks, My tasks, By owner/client/project, Completed, Today's to-dos (with Archived), task dialog with to-dos, Settings (statuses, priorities, clients, projects, owners, score engine, preferences, startup, backups), light and dark theme, English and Italian, the "Support NEXORA" button and the About dialog.
 - **Responsive layout:** the window adapts from phone widths (360 px) to wide desktops. On narrow windows the side menu becomes a drawer, the task table becomes cards, dialogs open as bottom sheets, and every button is at least 44 px high on touch screens. Rows can be reordered with Up/Down buttons as well as by dragging, and the row menu has a visible "more" button.
 - **Long lists:** lists show 150 rows at a time with a "Show more" button, so thousands of tasks stay fast.
+- **One-step installers:** `Install-Windows.cmd`, `Install-Mac.sh` and `Install-Linux.sh` build the app, install it in the user folder (no administrator rights) and create a Desktop icon; each has a `--remove` option that leaves your data untouched.
 - **Browser preview:** `npm run preview` shows the interface in a browser with its own, separate data.
 
 ### Changed

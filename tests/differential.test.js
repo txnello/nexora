@@ -150,7 +150,7 @@ test('differential: next automatic task code (40 cases)', () => {
   IN.codes.forEach((c, i) => {
     const state = { settings: { codePrefix: c.prefix, nextCodeNumber: c.next }, tasks: c.codes.map((code) => ({ code })) };
     const got = T.getNextTaskCode(state);
-    // PowerShell throws on a code number beyond Int32 ([int]$Matches[1]); the JS version ignores such codes instead (docs/DECISIONS.md)
+    // PowerShell throws on a code number beyond Int32 ([int]$Matches[1]); the JS version ignores such codes instead (deliberate)
     if (EX.codes[i] && typeof EX.codes[i] === 'object') assert.ok(/^[A-Za-z0-9.]+-\d+$/.test(got), `codes ${JSON.stringify(c)} -> ${got}`);
     else assert.equal(got, EX.codes[i], `codes ${JSON.stringify(c)}`);
   });

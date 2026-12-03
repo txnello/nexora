@@ -118,7 +118,7 @@ export function parseDateValue(value) {
   if (s === '') return null;
   let m = /^\\?\/Date\((-?\d+)([+-]\d{4})?\)\\?\/$/.exec(s);
   // Windows PowerShell 5.1 ConvertFrom-Json gives a DateTime (Kind Utc) whose clock fields are shown as they are, WITHOUT conversion
-  // to local time: the same is done here so that both versions read the same file the same way (see docs/DECISIONS.md).
+  // to local time: the same is done here so that both versions read the same file the same way.
   if (m) { const u = new Date(Number(m[1])); return makeLocalDate(u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds(), u.getUTCMilliseconds()); }
   m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,7}))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(s);
   if (m) {

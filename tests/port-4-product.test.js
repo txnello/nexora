@@ -80,7 +80,7 @@ test('Product: a pointer file written by 1.0.5 or earlier is migrated to the reg
 });
 
 test('Product: a second instance does not open the same data folder (lock file) and a stale lock is taken over', () => {
-  // The PowerShell test signals an activation event; Electron uses app.requestSingleInstanceLock() (see docs/DECISIONS.md) plus this data-folder lock.
+  // The PowerShell test signals an activation event; Electron uses app.requestSingleInstanceLock() plus this data-folder lock.
   const d = tempDir('nexora-lock-');
   const first = acquireFolderLock(d);
   assert.ok(first, 'first instance could not lock the folder');

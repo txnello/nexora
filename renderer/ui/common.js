@@ -69,7 +69,7 @@ export async function guarded(fn) {
 // ------------------------------------------------------------------ Message / confirmation
 
 /**
- * Show-Message. Yes is on the LEFT, No on the right; Enter = Yes, Esc = No (a deliberate difference from the XAML dialog, see DECISIONS).
+ * Show-Message. Yes is on the LEFT, No on the right; Enter = Yes, Esc = No (a deliberate difference from the XAML dialog).
  * Returns a Promise<boolean> (true = confirmed).
  */
 export function showMessage({ title, text = '', yes = 'OK', no = '', danger = false, icon: kind = 'info' }) {
