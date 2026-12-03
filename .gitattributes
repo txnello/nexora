@@ -1,16 +1,8 @@
-# Normalize line endings: text files are stored as LF in the repo,
-# checked out with the platform-native endings on each OS.
-* text=auto
-
-# Windows scripts should keep CRLF when checked out on Windows
-*.ps1 text eol=crlf
+* text=auto eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
-
-# Binary files (never touch line endings / diff)
-*.ico binary
+*.sh text eol=lf
 *.png binary
-*.jpg binary
-*.exe binary
+*.ico binary
+*.bmp binary
 *.zip binary
-*.cer binary

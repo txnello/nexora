@@ -1,0 +1,71 @@
+{
+  "name": "nexora",
+  "productName": "NEXORA",
+  "version": "2.0.0",
+  "description": "NEXORA - a smarter way to decide what to work on next. Electron port of the Windows PowerShell/WPF app.",
+  "type": "module",
+  "main": "main.js",
+  "author": "Manuel Tonello",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"tests/*.test.js\"",
+    "selftest": "electron . --selftest",
+    "preview": "node scripts/preview-server.mjs",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.txnello.nexora",
+    "productName": "NEXORA",
+    "copyright": "Copyright (c) Manuel Tonello",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "package.json",
+      "LICENSE.txt",
+      "lib/**/*",
+      "renderer/**/*",
+      "!renderer/test-hooks.js.map"
+    ],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "renderer/assets/branding/nexora-icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "license": "LICENSE.txt",
+      "installerIcon": "renderer/assets/branding/nexora-icon.ico",
+      "uninstallerIcon": "renderer/assets/branding/nexora-icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NEXORA",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "NEXORA-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "category": "public.app-category.productivity",
+      "icon": "renderer/assets/branding/nexora-icon.png"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Office",
+      "icon": "renderer/assets/branding/nexora-icon.png",
+      "maintainer": "Manuel Tonello"
+    }
+  }
+}

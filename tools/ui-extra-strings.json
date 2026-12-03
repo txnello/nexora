@@ -1,0 +1,13 @@
+{
+  "Open NEXORA automatically when I sign in": "Apri NEXORA automaticamente quando accedo",
+  "NEXORA is registered as a login item of your system and can be disabled from its startup settings.": "NEXORA è registrato come elemento di avvio del sistema e può essere disattivato dalle impostazioni di avvio.",
+  "Hide to the tray when I close the window": "Riduci nell'area di sistema quando chiudo la finestra",
+  "NEXORA keeps running in the background. Use its tray icon to open or exit.": "NEXORA resta in esecuzione in background. Usa la sua icona nell'area di sistema per aprirlo o chiuderlo.",
+  "Dashboard": "Dashboard",
+  "Menu": "Menu",
+  "Show more ({0} remaining)": "Mostra altri ({0} rimanenti)",
+  "More actions": "Altre azioni",
+  "Previous month": "Mese precedente",
+  "Next month": "Mese successivo",
+  "e.g. {0}": "es. {0}"
+}
