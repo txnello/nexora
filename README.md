@@ -6,7 +6,7 @@
 
 **A smarter way to decide what to work on next.**
 
-NEXORA is a free desktop app for organizing tasks and seeing what needs your attention first. Its automatic score ranks open tasks using priority, due dates, reminders and age, so urgent work is easier to spot. This is the Electron version (v2.0.0) for **Windows, macOS and Linux**: same functions, same look and same data files as the Windows PowerShell/WPF version 1.0.8 (kept in `Legacy (Windows only)`), with a responsive layout.
+NEXORA is a free desktop app for organizing tasks and seeing what needs your attention first. Its automatic score ranks open tasks using priority, due dates, reminders and age, so urgent work is easier to spot. This is the Electron version (v2.0.1) for **Windows, macOS and Linux**: same functions, same look and same data files as the Windows PowerShell/WPF version 1.0.8 (kept in `Legacy (Windows only)`), with a responsive layout.
 
 > **Completely free. No subscription and no paid features.** No account, no telemetry, no network calls except the optional donation link. If NEXORA is useful to you, you can support its development with a donation: **[Support NEXORA](https://ko-fi.com/txnello)**
 
@@ -115,7 +115,7 @@ See [CHANGELOG.md](CHANGELOG.md). License: see [LICENSE.txt](LICENSE.txt).
 
 **Un modo più intelligente per decidere su cosa lavorare.**
 
-NEXORA è un'app desktop gratuita per organizzare le attività e vedere subito cosa richiede attenzione. Un punteggio automatico ordina i task aperti per priorità, scadenza, solleciti ed età. Questa è la versione Electron (v2.0.0) per **Windows, macOS e Linux**: stesse funzioni, stessa grafica e stessi file dati della versione Windows PowerShell/WPF 1.0.8 (nella cartella `Legacy (Windows only)`), con interfaccia responsive.
+NEXORA è un'app desktop gratuita per organizzare le attività e vedere subito cosa richiede attenzione. Un punteggio automatico ordina i task aperti per priorità, scadenza, solleciti ed età. Questa è la versione Electron (v2.0.1) per **Windows, macOS e Linux**: stesse funzioni, stessa grafica e stessi file dati della versione Windows PowerShell/WPF 1.0.8 (nella cartella `Legacy (Windows only)`), con interfaccia responsive.
 
 > **Completamente gratuita. Nessun abbonamento, nessuna funzione a pagamento.** Senza account, senza telemetria, senza chiamate di rete tranne il link facoltativo per la donazione: **[Sostieni NEXORA](https://ko-fi.com/txnello)**
 
