@@ -2,7 +2,7 @@
 
 All notable changes to NEXORA are listed here, newest first.
 
-## [Unreleased]
+## [2.0.2] - 2026-12-04
 
 ### Added
 - **First day of the week:** a new drop-down in Settings → Appearance and preferences lets you choose which day the week starts on (Sunday by default). The calendar of the task dialog follows it. The choice is stored in `settings.json` as `weekStart` (0 = Sunday … 6 = Saturday); versions of NEXORA before this one ignore it and drop it the next time they save. Note: the Italian calendar used to start on Monday; it now starts on Sunday until you change the setting.

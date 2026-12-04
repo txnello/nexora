@@ -1,7 +1,7 @@
 {
   "name": "nexora",
   "productName": "NEXORA",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "NEXORA - a smarter way to decide what to work on next. Electron port of the Windows PowerShell/WPF app.",
   "type": "module",
   "main": "main.js",
