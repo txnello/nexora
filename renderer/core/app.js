@@ -13,6 +13,7 @@ import {
 } from './config.js';
 import * as T from './tasks.js';
 import { mergeAppData } from './merge.js';
+import { buildFolderName, expiredFolderTasks, repairRetentionDays, isValidFolderName, MIN_RETENTION_DAYS } from './folders.js';
 
 const HISTORY_MAX = 10000;
 
@@ -431,6 +432,7 @@ export class App {
       project: str(input.Project).trim(),
       client: str(input.Client).trim(),
       link: str(input.Link).trim(),
+      folder: '', // project folder: created on request, never copied or inherited
       todos,
       statusId: input.StatusId, priorityId: input.PriorityId,
       createdAt: now, updatedAt: now, dueDate: formatIsoDate(input.DueDate),
@@ -563,6 +565,7 @@ export class App {
     this.addHistoryEntry(task, 'eliminato', t('Task deleted: {0}', task.title));
     updateAllScores(this.state, this.now());
     await this.saveTasks(); await this.saveHistory();
+    await this._removeFolders([task]);
   }
 
   async removeTasks(ids) {
@@ -581,6 +584,7 @@ export class App {
     }
     updateAllScores(this.state, this.now());
     await this.saveTasks(); await this.saveHistory();
+    await this._removeFolders(tasks);
     return tasks.length;
   }
 
@@ -792,7 +796,117 @@ export class App {
       this.log("New day: today's to-dos rolled over");
       out.today = true;
     }
+    out.folders = await this.purgeExpiredProjectFolders();
     return out;
+  }
+
+  // ------------------------------------------------------------------ Project folders (optional folder linked to a task)
+
+  /** The store functions for project folders (a store without them, e.g. the browser preview, simply has no folders). */
+  get _folders() { return typeof this.store.folderList === 'function' ? this.store : null; }
+
+  /** Best effort: deletes the folders of tasks that were just deleted. A failure is logged, it never blocks the deletion. */
+  async _removeFolders(tasks) {
+    if (!this._folders) return;
+    for (const task of tasks) {
+      if (!task.folder) continue;
+      try { await this.store.folderRemove(task.folder); } catch (e) { this.log(`Cannot delete the project folder "${task.folder}": ${e.message}`); }
+    }
+  }
+
+  /** Creates the folder of a task (optional, at most one per task). Returns the task. */
+  async createProjectFolder(id) {
+    const task = this.getTaskById(id);
+    if (!task) throw new Error(t('Task not found (it may have been deleted).'));
+    if (task.folder) throw new Error(t('This task already has a project folder.'));
+    if (testStatusClosed(task.statusId, this.state.settings.statuses)) throw new Error(t('A project folder cannot be created for a completed task.'));
+    if (!this._folders) throw new Error(t('Project folders are only available in the desktop application.'));
+    const name = await this.store.folderCreate(buildFolderName(task.code, task.title));
+    task.folder = name;
+    task.updatedAt = formatIsoDateTime(this.now());
+    this.addHistoryEntry(task, 'modificato', t('Project folder created: {0}', name));
+    await this.saveTasks(); await this.saveHistory();
+    return task;
+  }
+
+  /** Deletes the folder of a task (and its content) and removes the link. Returns the task. */
+  async deleteProjectFolder(id) {
+    const task = this.getTaskById(id);
+    if (!task) throw new Error(t('Task not found (it may have been deleted).'));
+    if (!task.folder) return task;
+    if (this._folders) {
+      try { await this.store.folderRemove(task.folder); } catch (e) {
+        if (e && e.code === 'folderBusy') throw new Error(t('The project folder could not be deleted because it or some of its files are in use. Close the file manager window or the programs using it, then try again.'));
+        throw e;
+      }
+    }
+    const name = task.folder;
+    task.folder = '';
+    task.updatedAt = formatIsoDateTime(this.now());
+    this.addHistoryEntry(task, 'modificato', t('Project folder deleted: {0}', name));
+    await this.saveTasks(); await this.saveHistory();
+    return task;
+  }
+
+  /** Opens the folder in the file manager. If it has disappeared the link is removed and an error says so. */
+  async openProjectFolder(id) {
+    const task = this.getTaskById(id);
+    if (!task || !task.folder) throw new Error(t('This task has no project folder.'));
+    try { await this.store.folderOpen(task.folder); } catch (e) {
+      await this.syncProjectFolders();
+      if (!this.getTaskById(id).folder) throw new Error(t('The project folder no longer exists: the link was removed.'));
+      throw e;
+    }
+  }
+
+  /** A folder deleted outside NEXORA must not be shown any more: removes the links to folders that do not exist. Returns how many. */
+  async syncProjectFolders() {
+    if (!this._folders) return 0;
+    let existing = null;
+    try { existing = await this.store.folderList(); } catch { existing = null; }
+    if (!Array.isArray(existing)) return 0; // the list could not be read: conclude nothing
+    const have = new Set(existing);
+    let n = 0;
+    for (const task of this.state.tasks) {
+      if (!task.folder || have.has(task.folder)) continue;
+      this.addHistoryEntry(task, 'modificato', t('Project folder not found, link removed: {0}', task.folder));
+      task.folder = ''; n++;
+    }
+    if (n > 0) { await this.saveTasks(); await this.saveHistory(); }
+    return n;
+  }
+
+  /** Retention: deletes the folders of tasks completed more than "retention period" days ago. Returns how many were deleted. */
+  async purgeExpiredProjectFolders() {
+    if (!this._folders) return 0;
+    const expired = expiredFolderTasks(this.state.tasks, this.state.settings.projectFolderRetentionDays, this.now());
+    if (expired.length === 0) return 0;
+    let n = 0;
+    for (const task of expired) {
+      const name = task.folder;
+      try { await this.store.folderRemove(name); } catch (e) { this.log(`Cannot delete the project folder "${name}": ${e.message}`); continue; }
+      task.folder = '';
+      this.addHistoryEntry(task, 'modificato', t('Project folder deleted after the retention period: {0}', name));
+      n++;
+    }
+    if (n > 0) { await this.saveTasks(); await this.saveHistory(); this.log(`Retention: ${n} project folder(s) deleted`); }
+    return n;
+  }
+
+  /** Startup / data folder change: forget the links to missing folders, then apply the retention period. */
+  async maintainProjectFolders() {
+    try {
+      await this.syncProjectFolders(); await this.purgeExpiredProjectFolders();
+      if (this._folders && typeof this.store.folderPruneEmpty === 'function') await this.store.folderPruneEmpty(this.state.tasks.map((x) => x.folder).filter(Boolean));
+    } catch (e) { this.log('Project folder maintenance failed: ' + e.message); }
+  }
+
+  /** Retention period in days (>= 1) or null for "no limit"; applied immediately. */
+  async setProjectFolderRetention(days) {
+    if (days !== null && !(Number.isInteger(days) && days >= MIN_RETENTION_DAYS && repairRetentionDays(days) === days)) throw new Error(t('The retention period must be a whole number of days, 1 or more.'));
+    this.state.settings.projectFolderRetentionDays = days;
+    await this.saveSettings();
+    await this.purgeExpiredProjectFolders();
   }
 
   // ------------------------------------------------------------------ Snapshots (rules on top of the store)
@@ -853,8 +967,13 @@ export class App {
     if (begin.same) return false;
     try {
       let merged = null;
+      let foldersToCopy = [];
+      if (mode === 'Overwrite') foldersToCopy = this.state.tasks.map((x) => x.folder).filter(Boolean);
       if (mode === 'Merge') {
         const raw = await this.store.readFolderJson(begin.target);
+        // the folders of the current tasks move to the destination, except the names the destination already uses for its own tasks
+        const owned = new Set(toArray(getProp(raw.tasks, 'tasks', [])).map((r) => lc(str(getProp(r, 'folder', '')))).filter(Boolean));
+        foldersToCopy = this.state.tasks.map((x) => x.folder).filter((f) => f && !owned.has(lc(f)));
         merged = mergeAppData(raw, this.state, this.now());
       }
       if (mode === 'Overwrite' || mode === 'Merge') {
@@ -866,13 +985,16 @@ export class App {
       if (mode === 'Overwrite') {
         await this.saveTasks(); await this.saveSettings(); await this.saveHistory();
         await this.store.copyBackups(begin.current, begin.target);
+        if (foldersToCopy.length > 0 && this._folders) await this.store.copyProjectFolders(begin.current, begin.target, foldersToCopy);
       } else if (mode === 'Merge') {
         this.state = merged;
         await this.saveTasks(); await this.saveSettings(); await this.saveHistory();
         await this.store.copyBackups(begin.current, begin.target);
+        if (foldersToCopy.length > 0 && this._folders) await this.store.copyProjectFolders(begin.current, begin.target, foldersToCopy);
       }
       await this.reload();
       await this.store.commitSwitch(); // remembers the folder and releases the old lock
+      await this.maintainProjectFolders();
       return true;
     } catch (e) {
       const failure = e;

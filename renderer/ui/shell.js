@@ -445,7 +445,7 @@ async function deleteTask(id) {
   if (multiple()) return bulkDelete();
   if (!id) return;
   const tk = ctx.app.getTaskById(id); if (!tk) return;
-  const ok = await showMessage({ title: t('Delete task {0}?', tk.code), text: t('«{0}» will be permanently deleted. A safety backup is created first.', tk.title), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' });
+  const ok = await showMessage({ title: t('Delete task {0}?', tk.code), text: t('«{0}» will be permanently deleted. A safety backup is created first.', tk.title) + (tk.folder ? '\n' + t('Its project folder «{0}» and everything in it will be deleted too.', tk.folder) : ''), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' });
   if (ok) { await ctx.app.removeTask(id); refreshAll(); showToast(t('Task {0} deleted', tk.code)); }
 }
 async function duplicateTask(id) {
@@ -474,7 +474,7 @@ async function setStatus(id, statusId) {
 }
 async function bulkDelete() {
   const ids = checkedIds(); if (ids.length < 2) return;
-  if (!await showMessage({ title: t('Delete {0} selected tasks?', ids.length), text: t('These tasks will be permanently deleted. A safety backup is created first.'), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' })) return;
+  if (!await showMessage({ title: t('Delete {0} selected tasks?', ids.length), text: t('These tasks will be permanently deleted. A safety backup is created first.') + (checkedRows().some((r) => ctx.app.getTaskById(r.Id)?.folder) ? '\n' + t('The project folders of these tasks and everything in them will be deleted too.') : ''), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' })) return;
   const count = await ctx.app.removeTasks(ids);
   ui.checked.clear(); refreshAll(); showToast(t('{0} tasks deleted', count));
 }
@@ -513,7 +513,7 @@ export function installGlobalHandlers() {
 /** Test-DayRollover (30 s tick, window activation, resume from sleep, tab visible again). */
 export async function dayRollover() {
   const r = await ctx.app.checkDayRollover();
-  if (!r.scores && !r.today) return;
+  if (!r.scores && !r.today && !r.folders) return;
   if (ui.view === 'today') refreshToday(); else if (ui.view !== 'settings') refreshTasks();
 }
 

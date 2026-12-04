@@ -6,6 +6,7 @@ import {
   formatIsoDate, formatIsoDateTime, psSort, psSortUnique, compareValues,
 } from './utils.js';
 import { testStatusClosed, testTaskUrgent, testTaskOverdue } from './priority.js';
+import { repairFolderField } from './folders.js';
 
 export const TODO_MAX_ITEMS = 100;
 export const TODO_MAX_LENGTH = 200;
@@ -96,6 +97,7 @@ export function repairTasks(raw, settings, now = new Date()) {
       project: str(getProp(r, 'project', '')).trim(),
       client: str(getProp(r, 'client', '')).trim(),
       link,
+      folder: repairFolderField(getProp(r, 'folder', '')), // name of the linked project folder ('' = none); new in 2.1.0, older versions ignore it
       todos,
       statusId: stId,
       priorityId: prId,

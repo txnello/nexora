@@ -1,6 +1,7 @@
 // settings.js - the Settings page (statuses, priorities, clients, projects, owners, engine, preferences, startup, backups).
 import { t, getLanguage } from '../core/i18n.js';
 import { getDateFormats } from '../core/config.js';
+import { parseRetentionInput, DEFAULT_RETENTION_DAYS } from '../core/folders.js';
 import { getStatusScoreValue } from '../core/priority.js';
 import { getBackupReasonLabel } from '../core/app.js';
 import { redistributeWeights } from '../core/queries.js';
@@ -337,6 +338,39 @@ export function buildSettingsView() {
     h('p', { class: 'muted small indent', text: ctx.info.platform === 'win32' ? t('NEXORA keeps running in the background. Use its notification-area icon to open or exit.') : t('NEXORA keeps running in the background. Use its tray icon to open or exit.') }),
     h('p', { class: 'muted small indent', text: t('These settings are saved immediately.') }));
 
+  // ---- project folders: retention period (days after the task is completed). Whole number >= 1, or "no limit" (a warning is shown)
+  els.retention = h('input', { type: 'text', id: uid(), maxLength: 6, inputMode: 'numeric', autocomplete: 'off' });
+  els.retentionNoLimit = h('input', { type: 'checkbox', id: uid() });
+  els.retentionWarn = h('p', { class: 'form-error', attrs: { role: 'alert', hidden: true }, text: t('Warning: with no limit the project folders of completed tasks are never deleted automatically and can fill up your disk.') });
+  els.retentionError = h('p', { class: 'form-error', attrs: { role: 'alert', hidden: true } });
+  const syncRetentionUi = () => { els.retention.disabled = els.retentionNoLimit.checked; els.retentionWarn.hidden = !els.retentionNoLimit.checked; };
+  els.syncRetentionUi = syncRetentionUi;
+  els.retentionNoLimit.addEventListener('change', () => guarded(async () => {
+    if (els.retentionNoLimit.checked) {
+      const keep = await showMessage({ title: t('Keep project folders forever?'), text: t('The project folders of completed tasks will never be deleted automatically. Over time they can fill up your disk.'), yes: t('Keep forever'), no: t('Cancel'), danger: true, icon: 'warn' });
+      if (!keep) els.retentionNoLimit.checked = false;
+    }
+    syncRetentionUi();
+  }));
+  els.retention.addEventListener('input', () => { if (parseRetentionInput(els.retention.value) !== null) { setInvalid(els.retention, false); els.retentionError.hidden = true; } });
+  const projectFolders = h('section', { class: 'card pad proj-card' },
+    h('h3', { class: 'section-title', text: t('Project folders') }),
+    h('p', { class: 'muted small', text: t('A task can have its own folder for its files, created from the task. Folders are kept inside the data folder.') }),
+    h('div', { class: 'field retention-field' }, h('label', { class: 'field-label', text: t('Retention period after completion (days) *'), attrs: { for: els.retention.id } }), els.retention),
+    h('label', { class: 'check' }, els.retentionNoLimit, h('span', { text: t('No limit: never delete project folders automatically') })),
+    els.retentionWarn, els.retentionError,
+    h('p', { class: 'muted small', text: t('A project folder is deleted this many days after its task is completed. Deleting a task deletes its folder too.') }),
+    btn(t('Save'), async () => {
+      els.retentionError.hidden = true;
+      let days = null;
+      if (!els.retentionNoLimit.checked) {
+        days = parseRetentionInput(els.retention.value);
+        if (days === null) { setInvalid(els.retention, true); els.retentionError.textContent = t('The retention period must be a whole number of days, 1 or more.'); els.retentionError.hidden = false; return; }
+      }
+      await A().setProjectFolderRetention(days);
+      ctx.refreshTasks(); ctx.toast(t('Project folder retention saved'));
+    }, 'btn-primary'));
+
   // ---- backups
   els.dataPath = h('p', { class: 'muted wrap', });
   els.moveData = h('input', { type: 'checkbox', id: uid(), checked: true });
@@ -379,7 +413,7 @@ export function buildSettingsView() {
       h('p', { class: 'muted small', text: t('An automatic backup is created every day and before delicate operations (deletions, imports). Manual backups are never deleted.') })),
     h('div', { class: 'set-buttons wide' }, backupButtons));
 
-  return h('div', { class: 'settings-stack' }, statuses, priorities, clients, projects, owners, engine, prefs, startup, data);
+  return h('div', { class: 'settings-stack' }, statuses, priorities, clients, projects, owners, engine, prefs, startup, ...(ctx.api.kind === 'electron' ? [projectFolders] : []), data);
 }
 
 export async function loadBackupList() {
@@ -410,6 +444,11 @@ export function loadSettingsView() {
   fill(els.dateFormat, getDateFormats().map((f) => [f, `${f}   (${formatDatePattern(now, f, getLanguage())})`]), s.dateFormat);
   // Sunday first, like the Intl week; 2023-01-01 is a Sunday
   fill(els.weekStart, [0, 1, 2, 3, 4, 5, 6].map((d) => { const n = new Intl.DateTimeFormat(getLanguage(), { weekday: 'long' }).format(new Date(2023, 0, 1 + d)); return [String(d), n.charAt(0).toUpperCase() + n.slice(1)]; }), String(Number.isInteger(s.weekStart) ? s.weekStart : 0));
+  if (els.retention) { // the card exists only in the desktop application
+    const days = s.projectFolderRetentionDays;
+    els.retentionNoLimit.checked = days === null; els.retention.value = days === null ? '' : String(days ?? DEFAULT_RETENTION_DAYS);
+    setInvalid(els.retention, false); els.retentionError.hidden = true; els.syncRetentionUi();
+  }
   els.prefix.value = s.codePrefix; els.userName.value = s.userName; els.maxBackups.value = String(s.maxBackups);
   els.dataPath.textContent = t('Data folder: {0}   ·   tasks.json · settings.json · history.json', ctx.info.dataPath);
   for (const e of [els.prefError, els.paramsError]) e.hidden = true;

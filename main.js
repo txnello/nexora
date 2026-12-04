@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DataPathPointer, resolveDataPath, normalizeDataPath, samePath, pathStartsWith, StoreError } from './lib/paths.js';
 import { FileStore, DATA_FILES } from './lib/storage.js';
+import { isValidFolderName } from './renderer/core/folders.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER_ROOT = path.join(here, 'renderer');
@@ -219,6 +220,28 @@ function registerIpc() {
     const s = needSwitch();
     if (!samePath(from, s.current) || !samePath(to, s.target)) throw new Error('Invalid folder');
     return requireStore().copyBackups(from, to);
+  });
+  handle('store:copyProjectFolders', (from, to, names) => {
+    const s = needSwitch();
+    if (!samePath(from, s.current) || !samePath(to, s.target)) throw new Error('Invalid folder');
+    if (!Array.isArray(names) || names.length > 100000 || !names.every(isValidFolderName)) throw new Error('Invalid folder names');
+    return requireStore().copyProjectFolders(from, to, names);
+  });
+
+  // ---- project folders: the renderer only ever sends a NAME; main validates it and resolves it inside <data>ProjectFolders
+  handle('store:folderCreate', (name) => requireStore().folderCreate(String(name)));
+  handle('store:folderList', () => requireStore().folderList());
+  handle('store:folderRemove', (name) => requireStore().folderRemove(String(name)));
+  handle('store:folderPruneEmpty', (names) => {
+    if (!Array.isArray(names) || names.length > 100000 || !names.every(isValidFolderName)) throw new Error('Invalid folder names');
+    return requireStore().folderPruneEmpty(names);
+  });
+  handle('store:folderOpen', async (name) => {
+    const full = requireStore().folderPath(String(name));
+    if (!full) throw new Error('The folder does not exist any more');
+    const err = await shell.openPath(full);
+    if (err) throw new Error(err);
+    return true;
   });
   handle('store:commitSwitch', async () => { needSwitch(); const r = await requireStore().commitSwitch(); state.switching = null; state.approvedFolder = null; return r; });
   handle('store:rollbackSwitch', async () => { needSwitch(); const r = await requireStore().rollbackSwitch(); state.switching = null; state.approvedFolder = null; return r; });

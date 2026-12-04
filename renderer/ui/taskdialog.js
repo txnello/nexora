@@ -175,9 +175,16 @@ export function showTaskDialog(taskId = '') {
   const btnRemind = h('button', { class: 'btn btn-primary', type: 'button' }, icon('bell', 16), h('span', { text: t('Log reminder') }));
   const btnUnRemind = h('button', { class: 'btn', type: 'button', attrs: { title: t('Undo the last reminder (misclick)'), 'aria-label': t('Undo the last reminder (misclick)') } }, icon('restore', 16));
   const history = h('ul', { class: 'history' });
+  // project folder: optional, at most one per task; created / opened / deleted right away (not with Save)
+  const folderNone = h('p', { class: 'muted small', text: t('No project folder.') });
+  const folderName = h('p', { class: 'mono small folder-name', hidden: true });
+  const btnFolderCreate = h('button', { class: 'btn', type: 'button' }, icon('byproject', 16), h('span', { text: t('Create folder') }));
+  const btnFolderOpen = h('button', { class: 'btn', type: 'button' }, icon('byproject', 16), h('span', { text: t('Open folder') }));
+  const btnFolderDelete = h('button', { class: 'btn', type: 'button', attrs: { title: t('Delete the project folder and its content'), 'aria-label': t('Delete the project folder and its content') } }, h('span', { class: 'danger-text' }, icon('trash', 16)), h('span', { text: t('Delete folder') }));
   const side = h('aside', { class: 'task-side' },
     h('div', { class: 'card pad' }, h('div', { class: 'row-between' }, h('span', { class: 'muted', text: t('Priority score') }), score), scoreBar, breakdown),
     h('div', { class: 'card pad' }, h('div', { class: 'row-between' }, h('span', { class: 'muted', text: t('Reminders received') }), remCount), remLast, h('div', { class: 'row-gap' }, btnRemind, btnUnRemind)),
+    h('div', { class: 'card pad' }, h('div', { class: 'muted', text: t('Project folder') }), folderNone, folderName, h('div', { class: 'row-gap' }, btnFolderCreate, btnFolderOpen, btnFolderDelete)),
     h('div', { class: 'card pad history-card' }, h('div', { class: 'muted', text: t('History') }), history));
 
   const btnDelete = h('button', { class: 'btn-ghost danger-text', type: 'button' }, icon('trash', 16), h('span', { text: t('Delete') }));
@@ -401,6 +408,11 @@ export function showTaskDialog(taskId = '') {
     const lastRem = parseDateValue(tk.lastReminderAt);
     remLast.textContent = lastRem ? t('Last: ') + formatDatePattern(lastRem, st.dateFormat + ' HH:mm', lang) : t('No reminders logged');
     btnRemind.disabled = closed; btnUnRemind.disabled = !(Number(tk.reminders) > 0);
+    const hasFolder = !!tk.folder;
+    folderNone.hidden = hasFolder; folderName.hidden = !hasFolder; folderName.textContent = tk.folder || ''; folderName.title = tk.folder || '';
+    btnFolderCreate.hidden = hasFolder; btnFolderOpen.hidden = !hasFolder; btnFolderDelete.hidden = !hasFolder;
+    btnFolderCreate.disabled = closed || ctx.api.kind !== 'electron';
+    btnFolderCreate.title = closed ? t('A project folder cannot be created for a completed task.') : ctx.api.kind !== 'electron' ? t('Project folders are only available in the desktop application.') : t('Create a folder for the files of this task');
     const fmtAt = (v) => formatDatePattern(parseDateValue(v), st.dateFormat + ' HH:mm', lang);
     let metaText = t('Created {0}  ·  Last modified {1}', fmtAt(tk.createdAt), fmtAt(tk.updatedAt));
     if (parseDateValue(tk.completedAt)) metaText += t('  ·  Completed {0}', fmtAt(tk.completedAt));
@@ -410,13 +422,23 @@ export function showTaskDialog(taskId = '') {
   }
   btnRemind.addEventListener('click', () => guarded(async () => { await app.addReminder(taskId); changed = true; updateSide(); }));
   btnUnRemind.addEventListener('click', () => guarded(async () => { await app.undoReminder(taskId); changed = true; updateSide(); }));
+  btnFolderCreate.addEventListener('click', () => guarded(async () => { await app.createProjectFolder(taskId); changed = true; updateSide(); ctx.toast(t('Project folder created')); }));
+  btnFolderOpen.addEventListener('click', () => guarded(async () => {
+    try { await app.openProjectFolder(taskId); } finally { changed = true; updateSide(); } // if the folder is gone the link was removed
+  }));
+  btnFolderDelete.addEventListener('click', async () => {
+    const tk = app.getTaskById(taskId); if (!tk || !tk.folder) return;
+    const ok = await showMessage({ title: t('Delete the project folder?'), text: t('The folder «{0}» and everything in it will be permanently deleted. This cannot be undone.', tk.folder), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' });
+    if (ok) await guarded(async () => { await app.deleteProjectFolder(taskId); changed = true; updateSide(); ctx.toast(t('Project folder deleted')); });
+  });
   btnDelete.addEventListener('click', async () => {
     const tk = app.getTaskById(taskId);
-    const ok = await showMessage({ title: t('Delete task {0}?', tk.code), text: t('«{0}» will be permanently deleted. A safety backup is created first.', tk.title), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' });
+    const ok = await showMessage({ title: t('Delete task {0}?', tk.code), text: t('«{0}» will be permanently deleted. A safety backup is created first.', tk.title) + (tk.folder ? '\n' + t('Its project folder «{0}» and everything in it will be deleted too.', tk.folder) : ''), yes: t('Delete'), no: t('Cancel'), danger: true, icon: 'warn' });
     if (ok) await guarded(async () => { await app.removeTask(taskId); changed = true; m.close(changed); });
   });
   btnCancel.addEventListener('click', () => m.close(changed));
   updateSide();
+  if (editing) app.syncProjectFolders().then((n) => { if (n > 0) { changed = true; updateSide(); } }).catch(() => {}); // a folder deleted outside NEXORA disappears from the task
   if (!editing) heading.textContent = t('New task');
 
   // ---- save

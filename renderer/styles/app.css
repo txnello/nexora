@@ -410,3 +410,10 @@ input[type=range] { width: 100%; min-height: 28px; }
   .page-head { margin-bottom: 8px; }
   .stat-num { font-size: 22px; }
 }
+
+/* Settings: project folders card */
+.proj-card > p.small { margin: 8px 0 0; }
+.proj-card .retention-field { margin-top: 14px; max-width: 320px; }
+.proj-card .check { margin-top: 14px; }
+.proj-card .form-error { margin-top: 10px; }
+.proj-card > .btn-primary { margin-top: 16px; }

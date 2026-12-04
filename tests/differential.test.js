@@ -35,8 +35,8 @@ function compare(name, actual, expected, label) {
   if (a !== e) assert.fail(`${name}[${label}] differs\n  JS: ${a.slice(0, 700)}\n  PS: ${e.slice(0, 700)}`);
 }
 
-// weekStart is new in the Electron version (the PowerShell modules do not have it): it is left out of the comparison and tested on its own
-function settingsOut(s) { const o = JSON.parse(JSON.stringify(s)); delete o.weekStart; return o; }
+// weekStart and projectFolderRetentionDays are new in the Electron version (the PowerShell modules do not have them): it is left out of the comparison and tested on its own
+function settingsOut(s) { const o = JSON.parse(JSON.stringify(s)); delete o.weekStart; delete o.projectFolderRetentionDays; return o; }
 
 test('differential: score breakdown, closed / urgent / overdue (400 cases)', () => {
   setLanguage('en');
@@ -70,7 +70,7 @@ test('differential: task repair / migration (80 cases)', () => {
   IN.tasks.forEach((c, i) => {
     const s = repairSettings(c.settings);
     const list = T.repairTasks(c.raw, s, NOW);
-    const got = { tasks: JSON.parse(JSON.stringify(list)), nextCodeNumber: s.nextCodeNumber };
+    const got = { tasks: JSON.parse(JSON.stringify(list)).map((x) => { delete x.folder; return x; }), nextCodeNumber: s.nextCodeNumber }; // 'folder' is new in the Electron version (tested in projectfolders.test.js)
     const exp = { tasks: asList(EX.tasks[i].tasks), nextCodeNumber: EX.tasks[i].nextCodeNumber };
     compare('tasks', got, exp, i + ' ' + JSON.stringify(c.raw).slice(0, 400));
   });

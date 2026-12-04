@@ -55,6 +55,14 @@ export function installTestHooks({ ctx, ui, setView, rebuild, newTask, refreshAl
       refreshAll();
       return app.state.tasks.length;
     },
+    // ---- project folder retention (real app, real main process, temp data): create, complete, move the completion date into the past, tick
+    taskId: (code) => (ctx.app.state.tasks.find((x) => x.code === code) || {}).id || null,
+    createFolder: async (id) => { const tk = await ctx.app.createProjectFolder(id); return tk.folder; },
+    completeTask: async (id) => { await ctx.app.completeTask(id); return true; },
+    setRetention: async (days) => { await ctx.app.setProjectFolderRetention(days); return days; },
+    ageCompleted: async (id, hours) => { const tk = ctx.app.getTaskById(id); tk.completedAt = formatIsoDateTime(new Date(Date.now() - hours * 3600000)); await ctx.app.saveTasks(); return tk.completedAt; },
+    tick: async () => ctx.app.checkDayRollover(),
+    taskInfo: (id) => { const tk = ctx.app.getTaskById(id); return { folder: tk.folder, completedAt: tk.completedAt, history: ctx.app.getTaskHistory(id).map((e) => e.text) }; },
     async dropSeed() { const app = ctx.app; app.state.tasks = app.state.tasks.filter((x) => !/^SEED-/.test(x.code)); await app.updateAllScoresAndSave(); refreshAll(); return app.state.tasks.length; },
     state: () => ({ tasks: ctx.app.state.tasks.length, settings: ctx.app.state.settings }),
     errors: () => window.__nxErrors || [],

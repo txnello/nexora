@@ -86,7 +86,7 @@ export function mergeAppData(targetRaw, state, now = new Date()) {
 
   const sourceRawTasks = state.tasks.map((task) => ({
     id: task.id, code: task.code, title: task.title, description: task.description,
-    referent: task.referent, project: task.project, client: task.client, link: task.link, todos: task.todos,
+    referent: task.referent, project: task.project, client: task.client, link: task.link, folder: task.folder, todos: task.todos,
     statusId: statusIds.get(lc(task.statusId)), priorityId: priorityIds.get(lc(task.priorityId)),
     createdAt: task.createdAt, updatedAt: task.updatedAt, dueDate: task.dueDate, reminders: task.reminders,
     lastReminderAt: task.lastReminderAt, completedAt: task.completedAt,
@@ -124,6 +124,10 @@ export function mergeAppData(targetRaw, state, now = new Date()) {
     }
     usedTaskCodes.add(lc(task.code));
   }
+
+  // a project folder belongs to ONE task: if the destination already has a task using the same folder name, the incoming task loses the link
+  const targetFolders = new Set(targetTasks.map((x) => lc(x.folder)).filter(Boolean));
+  for (const task of sourceTasks) if (task.folder && targetFolders.has(lc(task.folder))) task.folder = '';
 
   const tasks = [...targetTasks, ...sourceTasks];
 

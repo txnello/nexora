@@ -42,6 +42,7 @@ Same files and schema as the PowerShell app, readable and writable in both direc
 - Writes are atomic (temp file + rename) and keep a `.bak`; a corrupt file is restored from `.bak` with a warning, the corrupt copy is kept.
 - PS 5.1 JSON quirks handled on read: BOM, `/Date(ms)/`, single-element arrays collapsed to objects, `null` arrays.
 - Safety backups (`snapshot-*.zip`) before delete / import / the first run of a new version (`pre-upgrade`) and daily.
+- **Project folders** (`<data folder>\ProjectFolders\<name>`): optional, one per task at most. The task stores only the folder NAME (`task.folder`), never a path. Names are validated twice (`renderer/core/folders.js` and again in main / `lib/projectFolders.js`): a single path segment, no separators, no reserved Windows names; links and junctions are never followed. The renderer cannot ask for any other path. Retention (`settings.projectFolderRetentionDays`, `null` = never) counts from `task.completedAt` and is checked on start, on every 30 s tick (the disk is touched only when something expired) and after a data folder change. Not included in snapshots or exports.
 - A per-folder lock file plus `requestSingleInstanceLock` keep two copies from editing the same folder.
 
 ## Timers

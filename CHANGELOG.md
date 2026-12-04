@@ -2,6 +2,20 @@
 
 All notable changes to NEXORA are listed here, newest first.
 
+## [Unreleased]
+
+### Added
+- **Project folders:** a task can now have its own folder on disk for its files. In the task dialog, the new "Project folder" card creates the folder (optional: a task has none or one, and a folder belongs to exactly one task), opens it in the file manager, or deletes it with its content (after a confirmation). Folders are created inside the data folder, in `ProjectFolders`, named after the task ("DEV-1001 - Title"). Not available for a completed task, and not in the browser preview.
+- **Retention period:** Settings → Project folders sets after how many days from the completion of a task its folder is deleted automatically: a whole number from 1 (default 30) in a numeric field, or "No limit", which asks for confirmation and warns that the folders can fill up the disk. The count starts when the task is completed, not when the folder is created: a task worked on for six months keeps its folder, and with a 3-day period the folder is deleted 3 days after the task is set to Done. Reopening the task cancels the countdown. A change of the period applies immediately.
+- Deleting a task (also several at once) deletes its project folder too, and the confirmation says so. A folder deleted outside NEXORA is no longer shown by the task. Duplicating a task does not copy the folder.
+
+### Fixed
+- Deleting a project folder failed with "EPERM / permission denied" when the folder, or a file in it, was in use (a file manager window showing it, a program with a file open, a cloud-sync client such as OneDrive). The deletion is now retried, the files are deleted one by one, and if something is really still in use a clear message says to close it and try again; the link to the folder is kept so you can retry. A folder that stays held but empty is cleaned up automatically later.
+
+### Data and compatibility
+- Tasks have a new field `folder` (the folder name, empty when there is none) and the settings a new field `projectFolderRetentionDays` (a number, or `null` for no limit). Versions before this one ignore both and drop them the next time they save: the link is lost and the folders stay on disk until you delete them by hand.
+- When the data folder is changed ("copy the current data"), the project folders are copied with the data. Backups and exports (.zip) contain the data files only, not the project folders.
+
 ## [2.0.2] - 2026-12-04
 
 ### Added

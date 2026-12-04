@@ -54,6 +54,13 @@ export async function createPreviewApi() {
     backupExistingFolder: unsupported('Changing the data folder'),
     activateSwitch: unsupported('Changing the data folder'),
     copyBackups: unsupported('Changing the data folder'),
+    copyProjectFolders: unsupported('Changing the data folder'),
+    // project folders need the file system: not available in the browser preview
+    folderCreate: unsupported('Project folders'),
+    folderList: async () => null,
+    folderRemove: unsupported('Project folders'),
+    folderPruneEmpty: async () => 0,
+    folderOpen: unsupported('Project folders'),
     commitSwitch: unsupported('Changing the data folder'),
     rollbackSwitch: unsupported('Changing the data folder'),
   };

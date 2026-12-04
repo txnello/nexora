@@ -64,6 +64,7 @@ async function boot() {
   const app = new App(api.store, { system: { setOpenAtLogin: async () => {} }, log });
   ctx.app = app;
   await app.init();
+  await app.maintainProjectFolders(); // forget links to folders deleted outside NEXORA, apply the retention period
   const s = app.state.settings;
   setLanguage(s.language);
   applyTheme(s.theme);

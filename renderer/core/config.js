@@ -5,6 +5,7 @@ import {
   newId, toArray, getProp, str, psBool, tryParseDouble, testHexColor, eqi, lc, roundEven,
   parseDateValue, formatDatePattern, dateOnly, dayDiff, makeLocalDate, isPlainObject, psSort, compareValues,
 } from './utils.js';
+import { repairRetentionDays, DEFAULT_RETENTION_DAYS } from './folders.js';
 
 export const DEFAULT_NAMES = {
   en: { todo: 'To do', doing: 'In progress', waiting: 'Waiting', blocked: 'Blocked', done: 'Done', low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' },
@@ -65,6 +66,7 @@ export function getDefaultSettings() {
     lastRunVersion: '',
     theme: 'dark',
     dateFormat: 'dd/MM/yyyy',
+    projectFolderRetentionDays: DEFAULT_RETENTION_DAYS, // days after a task is completed before its project folder is deleted; null = keep forever
     weekStart: 0, // first day of the week in the task calendar: 0 = Sunday ... 6 = Saturday (new in 2.0.2; versions before ignore it)
     codePrefix: 'TSK',
     nextCodeNumber: 1001,
@@ -187,6 +189,7 @@ export function repairSettings(raw) {
   if (inCI(theme, ['dark', 'light'])) d.theme = theme;
   const fmt = str(getProp(raw, 'dateFormat', 'dd/MM/yyyy'));
   if (inCI(fmt, DATE_FORMATS)) d.dateFormat = fmt;
+  d.projectFolderRetentionDays = repairRetentionDays(raw && typeof raw === 'object' ? raw.projectFolderRetentionDays : undefined, !!raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw, 'projectFolderRetentionDays'));
   const ws = getProp(raw, 'weekStart', 0);
   d.weekStart = typeof ws === 'number' && Number.isInteger(ws) && ws >= 0 && ws <= 6 ? ws : 0; // anything else: Sunday
   const pre = str(getProp(raw, 'codePrefix', 'TSK')).trim().toUpperCase();
