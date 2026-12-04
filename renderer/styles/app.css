@@ -228,8 +228,8 @@ tr.more-row td { text-align: center; padding: 12px; height: auto; }
 .today-input { flex: 1; min-width: 200px; }
 .today-card { flex: 1; min-height: 0; overflow: auto; padding: 6px; display: flex; flex-direction: column; }
 .today-list { display: flex; flex-direction: column; }
-.today-row, .todo-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.today-row { padding: 8px 6px 8px 10px; border-bottom: 1px solid var(--line); }
+.today-row, .todo-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.today-row { padding: 10px 8px 10px 10px; border-bottom: 1px solid var(--line); }
 .today-text { flex: 1; min-width: 0; }
 .todo-text { overflow-wrap: anywhere; word-break: break-word; min-width: 0; flex: 1; }
 .today-text .todo-text { display: block; }
@@ -243,6 +243,10 @@ tr.more-row td { text-align: center; padding: 12px; height: auto; }
 .settings-stack { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
 .set-card { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 16px; align-items: end; }
 .set-card.backups { grid-template-columns: minmax(0, 1fr) 170px; }
+.set-main .check { margin-top: 14px; }
+.set-main > p.small { margin: 6px 0 0; }                 /* notes under a checkbox */
+.set-main > .listbox { margin-top: 14px; }
+.set-main > .listbox + p.small { margin-top: 10px; }  /* note under the backup list */
 .set-main { min-width: 0; }
 .set-desc { margin-bottom: 12px; overflow-wrap: anywhere; }
 .set-buttons { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

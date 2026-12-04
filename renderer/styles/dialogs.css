@@ -6,7 +6,7 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .dlg-body { padding: 22px 24px 20px; overflow: auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .dlg-title { font-size: 19px; font-weight: 600; margin-bottom: 16px; overflow-wrap: anywhere; }
 .dlg-hint { margin: -6px 0 14px; overflow-wrap: anywhere; }
-.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
 .dlg-actions.yesno { justify-content: flex-start; }          /* Yes on the left, No on the right */
 .dlg-actions.split { justify-content: space-between; align-items: center; }
 .actions-right { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -22,6 +22,7 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .dlg-message .dlg-actions { margin-top: 22px; }
 
 .dlg-item { width: 440px; }
+.dlg-item .check { margin-top: 18px; }
 .dlg-choice { width: 560px; }
 .choice-list { display: flex; flex-direction: column; gap: 8px; }
 .choice { justify-content: flex-start; min-height: 42px; text-align: left; white-space: normal; }
@@ -32,11 +33,11 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .about-version { margin: 14px 0 0 2px; }
 .about-tag { font-size: 18px; font-weight: 600; margin: 20px 0 6px; overflow-wrap: anywhere; }
 .dlg-about .donate { width: auto; align-self: flex-start; margin-top: 16px; padding: 8px 20px; --beam-end: 260px; }
-.about-data { padding: 12px 16px; margin: 20px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.about-data { padding: 14px 16px; margin: 20px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .about-data .mono { font-size: 12px; }
-.about-data .btn { margin-top: 10px; }
-.dlg-about .small { margin-top: 18px; }
-.dlg-about .link-btn { margin-top: 6px; }
+.about-data .btn { margin-top: 12px; }
+.dlg-about .small { margin-top: 22px; }
+.dlg-about .link-btn { margin-top: 10px; }
 
 .dlg-task { width: 660px; max-height: min(800px, calc(100dvh - 24px)); }
 .dlg-task.with-side { width: 980px; }
@@ -49,10 +50,12 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .side-score { font-size: 26px; font-weight: 700; }
 .side-count { font-size: 22px; font-weight: 700; }
 .breakdown { white-space: pre-line; margin-top: 10px; line-height: 1.6; }
-.task-side .bar { margin: 8px 0 2px; }
+.task-side .bar { margin: 10px 0 4px; }
+.task-side .card > p { margin: 8px 0 0; }          /* "Last: …" under the reminder counter */
+.task-side .row-gap { margin-top: 14px; }          /* buttons below it */
 .history-card { flex: 1; min-height: 120px; display: flex; flex-direction: column; overflow: hidden; }
-.history { list-style: none; margin: 8px 0 0; padding: 0; overflow: auto; flex: 1; }
-.history li { padding: 4px 0; min-width: 0; }
+.history { list-style: none; margin: 10px 0 0; padding: 0; overflow: auto; flex: 1; }
+.history li { padding: 6px 0; min-width: 0; }
 .hist-text { font-size: 12.5px; overflow-wrap: anywhere; }
 .meta { margin-top: 18px; overflow-wrap: anywhere; }
 .todo-head { margin: 18px 0 5px 2px; }
@@ -65,11 +68,12 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
 
 .dlg-picker { width: 640px; height: min(620px, calc(100dvh - 24px)); }
 .picker-body { flex: 1; min-height: 0; }
-.pick-card { flex: 1; min-height: 0; overflow: auto; margin-top: 12px; padding: 12px; }
+.dlg-picker .dlg-hint { margin-bottom: 16px; }
+.pick-card { flex: 1; min-height: 0; overflow: auto; margin-top: 14px; padding: 14px; }
 .pick-list { display: flex; flex-direction: column; }
-.pick-head { font-weight: 600; margin: 14px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-head { font-weight: 600; margin: 16px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-head:first-child { margin-top: 0; }
-.pick-item { margin: 0 0 0 8px; padding: 3px 0; }
+.pick-item { margin: 0 0 0 8px; padding: 5px 0; }
 .pick-empty { text-align: center; padding: 30px 10px; }
 
 /* calendar popup */

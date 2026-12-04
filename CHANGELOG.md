@@ -8,6 +8,7 @@ All notable changes to NEXORA are listed here, newest first.
 - **First day of the week:** a new drop-down in Settings → Appearance and preferences lets you choose which day the week starts on (Sunday by default). The calendar of the task dialog follows it. The choice is stored in `settings.json` as `weekStart` (0 = Sunday … 6 = Saturday); versions of NEXORA before this one ignore it and drop it the next time they save. Note: the Italian calendar used to start on Monday; it now starts on Sunday until you change the setting.
 
 ### Changed
+- **Spacing:** more room where things were too close together: the "Last: …" line and the buttons of the reminders card, the history entries of the task dialog, the to-do rows (grip, checkbox, text), the "Closed status" checkbox and the buttons of the item dialogs, the About dialog, the notes and list of Settings → Backups and data, and the "Add from tasks" picker.
 - **Row selection:** the tick box is now the selection. Clicking a row ticks it and removes the ticks of all the other rows; to select several rows, tick their boxes. The action buttons (Open, Reminder, Complete, Duplicate, Delete) and the Delete/Enter keys always act on the ticked rows: with one ticked row all five work, with several the group actions work (Open stays disabled). The highlighted rows are the ticked ones.
 - The right-click menu and the "more" button keep the group when used on a ticked row of a group, and otherwise select that row alone.
 
