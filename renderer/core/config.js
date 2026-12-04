@@ -65,6 +65,7 @@ export function getDefaultSettings() {
     lastRunVersion: '',
     theme: 'dark',
     dateFormat: 'dd/MM/yyyy',
+    weekStart: 0, // first day of the week in the task calendar: 0 = Sunday ... 6 = Saturday (new in 2.0.2; versions before ignore it)
     codePrefix: 'TSK',
     nextCodeNumber: 1001,
     userName: '',
@@ -186,6 +187,8 @@ export function repairSettings(raw) {
   if (inCI(theme, ['dark', 'light'])) d.theme = theme;
   const fmt = str(getProp(raw, 'dateFormat', 'dd/MM/yyyy'));
   if (inCI(fmt, DATE_FORMATS)) d.dateFormat = fmt;
+  const ws = getProp(raw, 'weekStart', 0);
+  d.weekStart = typeof ws === 'number' && Number.isInteger(ws) && ws >= 0 && ws <= 6 ? ws : 0; // anything else: Sunday
   const pre = str(getProp(raw, 'codePrefix', 'TSK')).trim().toUpperCase();
   if (/^[A-Z0-9]{1,10}$/.test(pre)) d.codePrefix = pre;
   d.nextCodeNumber = toInt(getBoundedNumber(getProp(raw, 'nextCodeNumber', 1001), 1001, 1, 99999999));

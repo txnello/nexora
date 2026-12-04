@@ -35,7 +35,8 @@ function compare(name, actual, expected, label) {
   if (a !== e) assert.fail(`${name}[${label}] differs\n  JS: ${a.slice(0, 700)}\n  PS: ${e.slice(0, 700)}`);
 }
 
-function settingsOut(s) { return JSON.parse(JSON.stringify(s)); }
+// weekStart is new in the Electron version (the PowerShell modules do not have it): it is left out of the comparison and tested on its own
+function settingsOut(s) { const o = JSON.parse(JSON.stringify(s)); delete o.weekStart; return o; }
 
 test('differential: score breakdown, closed / urgent / overdue (400 cases)', () => {
   setLanguage('en');

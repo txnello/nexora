@@ -261,6 +261,7 @@ export function buildSettingsView() {
   els.language = h('select', { id: uid() });
   els.theme = h('select', { id: uid() });
   els.dateFormat = h('select', { id: uid() });
+  els.weekStart = h('select', { id: uid() });
   els.prefix = h('input', { type: 'text', id: uid(), maxLength: 10, autocomplete: 'off', title: t('E.g. DEV generates DEV-1001, DEV-1002…') });
   els.userName = h('input', { type: 'text', id: uid(), maxLength: 80, autocomplete: 'off' });
   els.maxBackups = h('input', { type: 'text', id: uid(), maxLength: 3, inputMode: 'numeric', autocomplete: 'off' });
@@ -280,10 +281,13 @@ export function buildSettingsView() {
     const lOk = language === 'en' || language === 'it'; const thOk = theme === 'dark' || theme === 'light'; const dOk = getDateFormats().includes(dateFormat);
     setInvalid(els.language, !lOk); setInvalid(els.theme, !thOk); setInvalid(els.dateFormat, !dOk);
     if (!lOk) errors.push(t('Invalid language.')); if (!thOk) errors.push(t('Invalid theme.')); if (!dOk) errors.push(t('Invalid date format.'));
-    return { errors, maxBackups: mb, prefix, language, theme, dateFormat };
+    const weekStart = Number(els.weekStart.value);
+    const wOk = Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6;
+    setInvalid(els.weekStart, !wOk); if (!wOk) errors.push(t('Invalid first day of the week.'));
+    return { errors, maxBackups: mb, prefix, language, theme, dateFormat, weekStart };
   };
   const showPrefError = () => { const v = validatePrefs(); els.prefError.textContent = v.errors.join('\n'); els.prefError.hidden = v.errors.length === 0; };
-  for (const c of [els.prefix, els.userName, els.maxBackups, els.language, els.theme, els.dateFormat]) {
+  for (const c of [els.prefix, els.userName, els.maxBackups, els.language, els.theme, els.dateFormat, els.weekStart]) {
     c.addEventListener(c.tagName === 'SELECT' ? 'change' : 'input', () => {
       if (c === els.prefix && /^[A-Za-z0-9]{1,10}$/.test(c.value.trim())) setInvalid(c, false);
       if (c === els.userName && c.value.trim().length >= 1) setInvalid(c, false);
@@ -310,6 +314,7 @@ export function buildSettingsView() {
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('Language *'), attrs: { for: els.language.id } }), els.language),
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('Theme *'), attrs: { for: els.theme.id } }), els.theme),
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('Date format *'), attrs: { for: els.dateFormat.id } }), els.dateFormat),
+      h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('First day of the week *'), attrs: { for: els.weekStart.id } }), els.weekStart),
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('Task code prefix *'), attrs: { for: els.prefix.id } }), els.prefix),
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('My name (for «My tasks») *'), attrs: { for: els.userName.id } }), els.userName),
       h('div', { class: 'field' }, h('label', { class: 'field-label', text: t('Automatic backups to keep *'), attrs: { for: els.maxBackups.id } }), els.maxBackups)),
@@ -319,7 +324,7 @@ export function buildSettingsView() {
       const v = validatePrefs();
       if (v.errors.length) { els.prefError.textContent = v.errors.join('\n'); els.prefError.hidden = false; return; }
       const langChanged = v.language !== A().state.settings.language;
-      await A().setAppPreferences({ theme: v.theme, dateFormat: v.dateFormat, codePrefix: v.prefix, userName: els.userName.value, maxBackups: v.maxBackups, language: v.language, openOnStartup: els.openOnStartup.checked, hideOnClose: els.hideOnClose.checked });
+      await A().setAppPreferences({ theme: v.theme, dateFormat: v.dateFormat, codePrefix: v.prefix, userName: els.userName.value, maxBackups: v.maxBackups, language: v.language, weekStart: v.weekStart, openOnStartup: els.openOnStartup.checked, hideOnClose: els.hideOnClose.checked });
       await ctx.afterPreferences(langChanged);
     }, 'btn-primary'),
     h('button', { class: 'link-btn block', type: 'button', text: t('Developed by Manuel Tonello · txnello.com'), on: { click: () => guarded(() => ctx.api.system.openExternal('https://www.txnello.com/')) } }));
@@ -403,6 +408,8 @@ export function loadSettingsView() {
   fill(els.theme, [['dark', t('Dark')], ['light', t('Light')]], s.theme);
   const now = new Date();
   fill(els.dateFormat, getDateFormats().map((f) => [f, `${f}   (${formatDatePattern(now, f, getLanguage())})`]), s.dateFormat);
+  // Sunday first, like the Intl week; 2023-01-01 is a Sunday
+  fill(els.weekStart, [0, 1, 2, 3, 4, 5, 6].map((d) => { const n = new Intl.DateTimeFormat(getLanguage(), { weekday: 'long' }).format(new Date(2023, 0, 1 + d)); return [String(d), n.charAt(0).toUpperCase() + n.slice(1)]; }), String(Number.isInteger(s.weekStart) ? s.weekStart : 0));
   els.prefix.value = s.codePrefix; els.userName.value = s.userName; els.maxBackups.value = String(s.maxBackups);
   els.dataPath.textContent = t('Data folder: {0}   ·   tasks.json · settings.json · history.json', ctx.info.dataPath);
   for (const e of [els.prefError, els.paramsError]) e.hidden = true;

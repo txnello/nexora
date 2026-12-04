@@ -15,7 +15,7 @@ const CREATE = '__create__';
 /** Month grid. onPick(date) is called with a local date at 00:00. Esc / outside click close it. */
 function openCalendar(anchor, initial, onPick) {
   const lang = getLanguage();
-  const firstDay = lang === 'it' ? 1 : 0; // Monday in Italy, Sunday for English
+  const firstDay = Number.isInteger(ctx.app.state.settings.weekStart) ? ctx.app.state.settings.weekStart : 0; // chosen in Settings, Sunday by default
   let view = new Date((initial || new Date()).getFullYear(), (initial || new Date()).getMonth(), 1);
   const selected = initial ? dateOnly(initial) : null;
   const today = dateOnly(new Date());

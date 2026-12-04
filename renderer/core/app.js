@@ -399,16 +399,18 @@ export class App {
     if (startupChanged) await this.system.setOpenAtLogin(openOnStartup);
   }
 
-  async setAppPreferences({ theme, dateFormat, codePrefix, userName, maxBackups, language = '', openOnStartup, hideOnClose }) {
+  async setAppPreferences({ theme, dateFormat, codePrefix, userName, maxBackups, language = '', openOnStartup, hideOnClose, weekStart }) {
     const s = this.state.settings;
     if (!['dark', 'light'].some((x) => eqi(x, theme))) throw new Error(t('Invalid theme.'));
     if (!getDateFormats().some((x) => eqi(x, dateFormat))) throw new Error(t('Invalid date format.'));
+    if (weekStart !== undefined && !(Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6)) throw new Error(t('Invalid first day of the week.'));
     const pre = String(codePrefix).trim().toUpperCase();
     if (!/^[A-Z0-9]{1,10}$/.test(pre)) throw new Error(t('The code prefix must be 1-10 alphanumeric characters (A-Z, 0-9).'));
     if (language === '') language = s.language;
     if (!['en', 'it'].some((x) => eqi(x, language))) throw new Error(t('Invalid language.'));
     if (!eqi(language, s.language)) { s.language = language; convertDefaultNames(s, language); }
     s.theme = theme; s.dateFormat = dateFormat; s.codePrefix = pre;
+    if (weekStart !== undefined) s.weekStart = weekStart;
     s.userName = String(userName).trim();
     s.maxBackups = Math.max(5, Math.min(500, Math.trunc(Number(maxBackups))));
     await this.setAppStartupPreferences(openOnStartup === undefined ? s.openOnStartup : openOnStartup, hideOnClose === undefined ? s.hideOnClose : hideOnClose);

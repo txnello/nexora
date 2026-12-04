@@ -15,6 +15,7 @@ export function installTestHooks({ ctx, ui, setView, rebuild, newTask, refreshAl
     async setLanguage(lang) { const s = ctx.app.state.settings; s.language = lang; await ctx.app.saveSettings(); setLanguage(lang); rebuild(ui.view); return lang; },
     async setTheme(theme) { const s = ctx.app.state.settings; s.theme = theme; await ctx.app.saveSettings(); rebuild(ui.view); await ctx.applySystemPreferences({ withLogin: false }); return theme; },
     closeDialogs,
+    async setWeekStart(n) { ctx.app.state.settings.weekStart = n; await ctx.app.saveSettings(); return n; },
     dialogs: () => document.querySelectorAll('dialog[open]').length,
     openNewTask: () => { showTaskDialog(''); return true; },
     openTask: (id) => { showTaskDialog(id || ctx.app.state.tasks[0].id); return true; },

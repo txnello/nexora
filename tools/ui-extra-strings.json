@@ -9,5 +9,7 @@
   "More actions": "Altre azioni",
   "Previous month": "Mese precedente",
   "Next month": "Mese successivo",
-  "e.g. {0}": "es. {0}"
+  "e.g. {0}": "es. {0}",
+  "First day of the week *": "Primo giorno della settimana *",
+  "Invalid first day of the week.": "Primo giorno della settimana non valido."
 }
