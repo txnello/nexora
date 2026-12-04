@@ -2,7 +2,7 @@
 
 All notable changes to NEXORA are listed here, newest first.
 
-## [Unreleased]
+## [2.1.0] - 2026-12-04
 
 ### Added
 - **Project folders:** a task can now have its own folder on disk for its files. In the task dialog, the new "Project folder" card creates the folder (optional: a task has none or one, and a folder belongs to exactly one task), opens it in the file manager, or deletes it with its content (after a confirmation). Folders are created inside the data folder, in `ProjectFolders`, named after the task ("DEV-1001 - Title"). Not available for a completed task, and not in the browser preview.
