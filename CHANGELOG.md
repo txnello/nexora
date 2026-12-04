@@ -4,8 +4,12 @@ All notable changes to NEXORA are listed here, newest first.
 
 ## [Unreleased]
 
+### Changed
+- **Row selection:** the tick box is now the selection. Clicking a row ticks it and removes the ticks of all the other rows; to select several rows, tick their boxes. The action buttons (Open, Reminder, Complete, Duplicate, Delete) and the Delete/Enter keys always act on the ticked rows: with one ticked row all five work, with several the group actions work (Open stays disabled). The highlighted rows are the ticked ones.
+- The right-click menu and the "more" button keep the group when used on a ticked row of a group, and otherwise select that row alone.
+
 ### Fixed
-- With a single row ticked, the action buttons (Open, Reminder, Complete, Duplicate, Delete) stayed disabled. A single ticked row now counts as the selected row: it is highlighted and the buttons work on it, like with several rows.
+- With a single row ticked the action buttons stayed disabled, and after ticking a row and clicking another the action was run on the clicked row instead of the ticked one.
 
 ## [2.0.1] - 2026-12-03
 

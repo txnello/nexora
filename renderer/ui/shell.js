@@ -313,14 +313,13 @@ function buildRow(r) {
   const td = (id, ...kids) => h('td', { class: 'c-' + id, dataset: { label: colLabel(id) } }, kids);
   const check = h('input', { type: 'checkbox', checked: ui.checked.has(r.Id), attrs: { 'aria-label': t('Select task for bulk actions'), title: t('Select task for bulk actions') } });
   check.addEventListener('click', (ev) => ev.stopPropagation());
+  // the tick IS the selection: the box adds / removes the row from the group, the row highlight and the action buttons follow it
   check.addEventListener('change', () => {
     if (check.checked) ui.checked.add(r.Id); else ui.checked.delete(r.Id);
-    // exactly one ticked row behaves like a selected row: it is highlighted and the action buttons work on it
-    if (ui.checked.size === 1) { ui.selectedId = [...ui.checked][0]; applySelection(); }
-    updateActionButtons();
+    ui.selectedId = r.Id; applySelection(); updateActionButtons();
   });
   const linkBtn = r.Link ? h('button', { class: 'btn-ghost icon-btn', type: 'button', attrs: { title: t('Open link in browser'), 'aria-label': t('Open link in browser') }, on: { click: (ev) => { ev.stopPropagation(); guarded(() => openTaskLink(r.Link)); } } }, icon('link', 16)) : null;
-  const more = h('button', { class: 'btn-ghost icon-btn row-more', type: 'button', attrs: { title: t('More actions'), 'aria-label': t('More actions'), 'aria-haspopup': 'menu' }, on: { click: (ev) => { ev.stopPropagation(); selectRow(r.Id); showRowMenu(more); } } }, icon('more', 18));
+  const more = h('button', { class: 'btn-ghost icon-btn row-more', type: 'button', attrs: { title: t('More actions'), 'aria-label': t('More actions'), 'aria-haspopup': 'menu' }, on: { click: (ev) => { ev.stopPropagation(); selectForMenu(r.Id); showRowMenu(more); } } }, icon('more', 18));
   const tr = h('tr', { class: 'row state-' + r.RowState, dataset: { id: r.Id }, tabIndex: -1, attrs: { 'aria-selected': 'false' } },
     td('bulk', check),
     td('code', h('span', { class: 'code', text: r.Code })),
@@ -340,23 +339,28 @@ function buildRow(r) {
   tr.querySelector('td.c-bulk').addEventListener('click', (ev) => { if (ev.target === check) return; ev.stopPropagation(); check.click(); });
   tr.addEventListener('click', () => selectRow(r.Id));
   tr.addEventListener('dblclick', (ev) => { if (!(ev.target instanceof HTMLInputElement) && !ev.target.closest('button')) guarded(() => editTask(r.Id)); });
-  tr.addEventListener('contextmenu', (ev) => { ev.preventDefault(); selectRow(r.Id); showRowMenu(null, ev.clientX, ev.clientY); });
+  tr.addEventListener('contextmenu', (ev) => { ev.preventDefault(); selectForMenu(r.Id); showRowMenu(null, ev.clientX, ev.clientY); });
   return tr;
 }
 const colLabel = (id) => { const c = COLS.find((x) => x.id === id); return c && c.label ? t(c.label) : ''; };
 
+/** Clicking a row selects it alone: it is ticked and every other tick is removed. Several rows can only be ticked with the boxes. */
 function selectRow(id, focus = false) {
+  ui.checked.clear(); ui.checked.add(id);
   ui.selectedId = id; applySelection(); updateActionButtons();
   if (focus) { const tr = rowEl(id); tr && tr.focus(); }
 }
+/** Right-click / "more" on a row of a ticked group keeps the group; on any other row it selects that row alone. */
+function selectForMenu(id) { if (!(ui.checked.has(id) && ui.checked.size >= 2)) selectRow(id); else { ui.selectedId = id; applySelection(); } }
 const rowEl = (id) => ui.els.tbody.querySelector(`tr.row[data-id="${CSS.escape(id)}"]`);
 function applySelection() {
   let firstRow = null;
   for (const tr of ui.els.tbody.querySelectorAll('tr.row')) {
-    const on = tr.dataset.id === ui.selectedId;
+    const on = ui.checked.has(tr.dataset.id);
     tr.classList.toggle('selected', on); tr.setAttribute('aria-selected', on ? 'true' : 'false');
+    const box = tr.querySelector('input[type=checkbox]'); if (box && box.checked !== on) box.checked = on;
     if (!firstRow) firstRow = tr;
-    tr.tabIndex = on ? 0 : -1;
+    tr.tabIndex = tr.dataset.id === ui.selectedId ? 0 : -1;
   }
   if (!ui.selectedId && firstRow) firstRow.tabIndex = 0;
 }
@@ -374,9 +378,10 @@ function onTableKey(ev) {
   } else if (ev.key === ' ') { ev.preventDefault(); selectRow(id); }
 }
 
-const selectedId = () => ui.selectedId;
-const selectedRow = () => ui.rows.find((r) => r.Id === ui.selectedId) || null;
 const checkedRows = () => ui.rows.filter((r) => ui.checked.has(r.Id));
+// the actions work only on the ticked rows: exactly one tick = "the selected row"
+const selectedRow = () => { const c = checkedRows(); return c.length === 1 ? c[0] : null; };
+const selectedId = () => { const r = selectedRow(); return r ? r.Id : null; };
 const checkedIds = () => checkedRows().map((r) => r.Id);
 const multiple = () => ui.checked.size >= 2 && checkedRows().length >= 2;
 
@@ -403,14 +408,21 @@ let lastFocus = null;
 
 function showRowMenu(anchor, x = 0, y = 0) {
   closeMenu();
-  const r = selectedRow(); if (!r) return;
+  const group = multiple();
+  const r = selectedRow(); if (!r && !group) return;
   lastFocus = document.activeElement;
   const item = (label, ic, fn, enabled = true) => h('button', { class: 'menu-item', type: 'button', role: 'menuitem', disabled: !enabled, on: { click: () => { closeMenu(); guarded(fn); } } }, h('span', { class: 'menu-ic' }, icon(ic, 16)), h('span', { text: label }));
-  const statusList = h('div', { class: 'menu-sub', hidden: true }, ctx.app.state.settings.statuses.map((s) => h('button', { class: 'menu-item', type: 'button', role: 'menuitem', on: { click: () => { closeMenu(); guarded(() => setStatus(r.Id, s.id)); } } }, h('span', { class: 'dot', vars: { '--c': s.color } }), h('span', { text: s.name }))));
-  const statusBtn = h('button', { class: 'menu-item', type: 'button', role: 'menuitem', attrs: { 'aria-expanded': 'false' }, on: { click: () => { statusList.hidden = !statusList.hidden; statusBtn.setAttribute('aria-expanded', String(!statusList.hidden)); } } }, h('span', { class: 'menu-ic' }, icon('restore', 16)), h('span', { text: t('Change status') }), h('span', { class: 'menu-chev' }, icon('chevronDown', 14)));
-  menuEl = h('div', { class: 'menu', role: 'menu' },
-    item(t('Open / edit'), 'edit', () => editTask(r.Id)), item(t('Log reminder'), 'bell', () => reminder(r.Id), !r.IsClosed), item(t('Complete'), 'check', () => completeTask(r.Id), !r.IsClosed),
-    statusBtn, statusList, h('hr', { class: 'menu-sep' }), item(t('Duplicate'), 'copy', () => duplicateTask(r.Id)), item(t('Delete'), 'trash', () => deleteTask(r.Id)));
+  const statusList = r ? h('div', { class: 'menu-sub', hidden: true }, ctx.app.state.settings.statuses.map((s) => h('button', { class: 'menu-item', type: 'button', role: 'menuitem', on: { click: () => { closeMenu(); guarded(() => setStatus(r.Id, s.id)); } } }, h('span', { class: 'dot', vars: { '--c': s.color } }), h('span', { text: s.name })))) : null;
+  const statusBtn = r ? h('button', { class: 'menu-item', type: 'button', role: 'menuitem', attrs: { 'aria-expanded': 'false' }, on: { click: () => { statusList.hidden = !statusList.hidden; statusBtn.setAttribute('aria-expanded', String(!statusList.hidden)); } } }, h('span', { class: 'menu-ic' }, icon('restore', 16)), h('span', { text: t('Change status') }), h('span', { class: 'menu-chev' }, icon('chevronDown', 14))) : null;
+  // one ticked row: the full menu. Several ticked rows: only the commands that work on a group (they act on all the ticked rows).
+  const bulkOpen = checkedRows().some((x) => !x.IsClosed);
+  menuEl = group
+    ? h('div', { class: 'menu', role: 'menu' },
+      item(t('Log reminder'), 'bell', () => reminder(null), bulkOpen), item(t('Complete'), 'check', () => completeTask(null), bulkOpen),
+      h('hr', { class: 'menu-sep' }), item(t('Duplicate'), 'copy', () => duplicateTask(null)), item(t('Delete'), 'trash', () => deleteTask(null)))
+    : h('div', { class: 'menu', role: 'menu' },
+      item(t('Open / edit'), 'edit', () => editTask(r.Id)), item(t('Log reminder'), 'bell', () => reminder(r.Id), !r.IsClosed), item(t('Complete'), 'check', () => completeTask(r.Id), !r.IsClosed),
+      statusBtn, statusList, h('hr', { class: 'menu-sep' }), item(t('Duplicate'), 'copy', () => duplicateTask(r.Id)), item(t('Delete'), 'trash', () => deleteTask(r.Id)));
   document.body.append(menuEl);
   const mw = menuEl.offsetWidth; const mh = menuEl.offsetHeight;
   if (anchor) { const b = anchor.getBoundingClientRect(); x = b.right - mw; y = b.bottom + 4; }
@@ -440,7 +452,7 @@ async function duplicateTask(id) {
   if (multiple()) return bulkDuplicate();
   if (!id) return;
   const c = await ctx.app.copyTask(id);
-  refreshAll(); ui.selectedId = c.id; applySelection(); updateActionButtons();
+  refreshAll(); ui.checked.clear(); ui.checked.add(c.id); ui.selectedId = c.id; applySelection(); updateActionButtons();
   const el = rowEl(c.id); el && el.scrollIntoView({ block: 'nearest' });
   showToast(t('Task duplicated as {0}', c.code));
 }
@@ -480,7 +492,7 @@ async function bulkDuplicate() {
   const ids = checkedIds(); if (ids.length < 2) return;
   const copies = await ctx.app.copyTasks(ids);
   ui.checked.clear(); refreshAll();
-  const last = copies[copies.length - 1]; ui.selectedId = last.id; applySelection(); updateActionButtons();
+  const last = copies[copies.length - 1]; ui.checked.add(last.id); ui.selectedId = last.id; applySelection(); updateActionButtons();
   showToast(t('{0} tasks duplicated', copies.length));
 }
 
