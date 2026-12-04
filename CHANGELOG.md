@@ -2,6 +2,11 @@
 
 All notable changes to NEXORA are listed here, newest first.
 
+## [Unreleased]
+
+### Fixed
+- With a single row ticked, the action buttons (Open, Reminder, Complete, Duplicate, Delete) stayed disabled. A single ticked row now counts as the selected row: it is highlighted and the buttons work on it, like with several rows.
+
 ## [2.0.1] - 2026-12-03
 
 ### Added

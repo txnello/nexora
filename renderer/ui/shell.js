@@ -313,7 +313,12 @@ function buildRow(r) {
   const td = (id, ...kids) => h('td', { class: 'c-' + id, dataset: { label: colLabel(id) } }, kids);
   const check = h('input', { type: 'checkbox', checked: ui.checked.has(r.Id), attrs: { 'aria-label': t('Select task for bulk actions'), title: t('Select task for bulk actions') } });
   check.addEventListener('click', (ev) => ev.stopPropagation());
-  check.addEventListener('change', () => { if (check.checked) ui.checked.add(r.Id); else ui.checked.delete(r.Id); updateActionButtons(); });
+  check.addEventListener('change', () => {
+    if (check.checked) ui.checked.add(r.Id); else ui.checked.delete(r.Id);
+    // exactly one ticked row behaves like a selected row: it is highlighted and the action buttons work on it
+    if (ui.checked.size === 1) { ui.selectedId = [...ui.checked][0]; applySelection(); }
+    updateActionButtons();
+  });
   const linkBtn = r.Link ? h('button', { class: 'btn-ghost icon-btn', type: 'button', attrs: { title: t('Open link in browser'), 'aria-label': t('Open link in browser') }, on: { click: (ev) => { ev.stopPropagation(); guarded(() => openTaskLink(r.Link)); } } }, icon('link', 16)) : null;
   const more = h('button', { class: 'btn-ghost icon-btn row-more', type: 'button', attrs: { title: t('More actions'), 'aria-label': t('More actions'), 'aria-haspopup': 'menu' }, on: { click: (ev) => { ev.stopPropagation(); selectRow(r.Id); showRowMenu(more); } } }, icon('more', 18));
   const tr = h('tr', { class: 'row state-' + r.RowState, dataset: { id: r.Id }, tabIndex: -1, attrs: { 'aria-selected': 'false' } },
